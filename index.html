@@ -273,7 +273,7 @@
           </div>
           <div>
             <label class="text-xs font-bold text-slate-700 block mb-1">実数・カウント数量:</label>
-            <input type="number" id="disc-qty-input" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-sm font-bold bg-white text-slate-800" value="1">
+            <input type="number" id="disc-qty-input" min="1" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-sm font-bold bg-white text-slate-800" value="1">
           </div>
           <div>
             <label class="text-xs font-bold text-slate-700 block mb-1">備考メモ:</label>
@@ -326,7 +326,7 @@
 
         <div>
           <label class="text-xs font-bold text-slate-700 block mb-1">混入・別商品のカウント数量:</label>
-          <input type="number" id="mixed-qty-input" min="0" value="1" class="w-full px-3 py-2.5 border-2 border-emerald-500 rounded-xl font-mono text-lg font-black bg-white text-slate-900">
+          <input type="number" id="mixed-qty-input" min="1" value="1" class="w-full px-3 py-2.5 border-2 border-emerald-500 rounded-xl font-mono text-lg font-black bg-white text-slate-900">
         </div>
 
         <div>
@@ -372,11 +372,10 @@
       inspectionResults: {},
       activeDiscIndex: null,
       tempDiscData: null,
-      plFilterMode: 'all', // 'all' | 'draft' | 'uncounted'
+      plFilterMode: 'all',
       isSubmitting: false
     };
 
-    // --- 共通ヘルパー ---
     function toNum(val) {
       const n = Number(val);
       return Number.isFinite(n) ? n : 0;
@@ -514,7 +513,6 @@
       );
     }
 
-    // --- 中断中（作業中）PLのワンタップ再開バー描画 ---
     function renderActiveDraftsBar() {
       const bar = document.getElementById('active-drafts-bar');
       const countEl = document.getElementById('active-drafts-count');
@@ -902,7 +900,6 @@
       body.innerHTML = html;
     }
 
-    // テンキー
     function pressPlKeypad(n) {
       if (state.plKeypadVal.length >= 5) return;
       state.plKeypadVal += n;
@@ -1001,7 +998,6 @@
       switchView('view-pl-entry');
     }
 
-    // 確認済品目数カウンター＆未確認ジャンプボタン状態の更新
     function updateInspectionProgressHeader() {
       const total = state.currentPlItems.length;
       const confirmedCount = state.currentPlItems.filter((_, idx) => isCardConfirmed(state.inspectionResults[idx])).length;
@@ -1035,7 +1031,6 @@
       }
     }
 
-    // 検品カード描画（カラー・サイズ強調 ＆ クイック増減 ＆ パレット視認性向上 ＆ 差異あり詳細表示）
     function renderInspectionCards() {
       const container = document.getElementById('inspection-cards-container');
       let html = '';
@@ -1100,7 +1095,6 @@
               </div>
             </div>
 
-            <!-- 商品名・カラー・サイズを強調表示 -->
             <div class="space-y-2">
               <div onclick="tapField(${idx}, 'Name')" class="p-2.5 rounded-xl cursor-pointer transition-all border ${res.tappedName ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-bold' : 'bg-white border-slate-300 text-slate-800'}">
                 <span class="block text-[10px] text-slate-400">商品名 (タップ確認)</span>
@@ -1124,7 +1118,6 @@
               </div>
             </div>
 
-            <!-- カウント実数入力 ＋ クイック増減ボタン（＋/－） -->
             <div class="bg-emerald-50/60 p-3 rounded-2xl border border-emerald-200 space-y-2">
               <div class="flex items-center justify-between">
                 <div>
@@ -1195,7 +1188,7 @@
       renderInspectionCards();
     }
 
-    // --- 差異入力フロー（修正①：商品違いは「先に商品検索・選択 → 数量入力」） ---
+    // --- 差異入力フロー ---
     function openDiscrepancyModal(idx) {
       state.activeDiscIndex = idx;
       state.tempDiscData = null;
@@ -1234,9 +1227,19 @@
         return;
       }
 
-      const qty = toNum(document.getElementById('disc-qty-input').value);
+      const rawQty = document.getElementById('disc-qty-input').value;
+      const qty = toNum(rawQty);
       const note = document.getElementById('disc-note-input').value.trim();
       const unregName = document.getElementById('disc-unregistered-input').value.trim();
+
+      if (reason === '登録なし商品' && !unregName) {
+        alert('登録なし商品名・内容を入力してください。');
+        return;
+      }
+      if (!Number.isFinite(qty) || qty <= 0) {
+        alert('数量は1以上の数値を入力してください。');
+        return;
+      }
 
       state.tempDiscData = {
         reason: reason,
@@ -1301,7 +1304,6 @@
       container.innerHTML = html;
     }
 
-    // 商品選択後 → 数量入力モーダルを開く（修正①の順序）
     function selectMixedItem(code, name, color, size) {
       if (!state.tempDiscData) {
         state.tempDiscData = { reason: '商品違い', qty: 1, note: '', unregName: '' };
@@ -1338,7 +1340,12 @@
 
     function confirmMixedItemDiscrepancy() {
       if (!state.tempDiscData) return;
-      state.tempDiscData.qty = Math.max(0, toNum(document.getElementById('mixed-qty-input').value));
+      const qty = toNum(document.getElementById('mixed-qty-input').value);
+      if (!Number.isFinite(qty) || qty <= 0) {
+        alert('混入・別商品のカウント数量は1以上の数値を入力してください。');
+        return;
+      }
+      state.tempDiscData.qty = qty;
       state.tempDiscData.note = document.getElementById('mixed-note-input').value.trim();
       document.getElementById('modal-mixed-qty').classList.add('hidden');
       saveCurrentDiscrepancy();
@@ -1362,7 +1369,6 @@
       btn.className = 'w-full py-4 rounded-2xl font-black text-base flex items-center justify-center gap-2 transition-all shadow-md bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.98]';
     }
 
-    // --- 最終確認プレビュー画面（修正②：全商品のカラー・サイズおよび差異商品のカラー・サイズを表示） ---
     function goToConfirmScreen() {
       document.getElementById('confirm-pl-sub').innerText = `PL - ${state.activePlNo} の検品結果${state.isReeditingCompletedPl ? '（修正編集）' : ''}`;
       const container = document.getElementById('confirm-items-container');
@@ -1403,7 +1409,6 @@
 
     function backToInspectionScreen() { switchView('view-inspecting'); }
 
-    // --- 送信前 最終確認モーダル（「この仕入数で間違いないですか？」） ---
     function openSubmitConfirmModal() {
       if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
 
@@ -1503,7 +1508,12 @@
         inspectorName: inspectorName,
         isReedit: Boolean(state.isReeditingCompletedPl || isPlAlreadySentToday(state.activePlNo)),
         items: state.currentPlItems.map((item, idx) => {
-          const res = state.inspectionResults[idx];
+          const res = state.inspectionResults[idx] || {};
+          const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
+          const hasItemMismatch = discList.some(d => d && d.reason === '商品違い');
+          const hasUnregisteredItem = discList.some(d => d && d.reason === '登録なし商品');
+          const discrepancyTotalQty = discList.reduce((sum, d) => sum + toNum(d && d.qty), 0);
+
           return {
             itemCode: item.itemCode,
             mexDesign: item.mexDesign,
@@ -1514,8 +1524,11 @@
             jpSize: item.jpSize,
             planQty: toNum(item.planQty),
             actualQty: toNum(res.actualQty),
-            hasException: Boolean(res.hasException),
-            discrepancies: res.discrepancies || []
+            hasException: Boolean(res.hasException || discList.length > 0),
+            hasItemMismatch: hasItemMismatch,
+            hasUnregisteredItem: hasUnregisteredItem,
+            discrepancyTotalQty: discrepancyTotalQty,
+            discrepancies: discList
           };
         })
       };
