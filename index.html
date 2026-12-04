@@ -185,8 +185,8 @@
           </div>
         </div>
 
-        <p class="text-[11px] font-bold text-slate-500">
-          ※ 商品名・カラー／サイズ・予定数量のエリアをタップして確認すると、実績数・差異・確認ボタンが操作可能になります。
+        <p class="text-xs font-bold text-slate-600">
+          ※「商品名」「カラー／サイズ」「予定数量」の3つをそれぞれタップして確認すると、実績数・差異・確認ボタンが操作可能になります。
         </p>
 
         <div id="unworked-items-banner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
@@ -262,7 +262,7 @@
       <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
         <div>
           <h3 class="text-base font-black text-slate-900">商品違い：対象商品の検索</h3>
-          <p class="text-xs text-slate-500 font-bold">商品コード・日本品名・メキシコ表記・カラー・サイズで検索</p>
+          <p class="text-xs text-slate-500 font-bold">商品コード・商品名・カラー・サイズで検索</p>
         </div>
         <button type="button" onclick="closeItemSearchModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
           <i data-lucide="x" class="w-5 h-5"></i>
@@ -395,7 +395,7 @@
       activePlNo: '',
       currentPlItems: [],
       inspectionResults: {},
-      unlockedMap: {},
+      itemTapState: {},
       confirmedMap: {},
       showSentItems: false,
       activeDiscItemIndex: null,
@@ -404,6 +404,15 @@
       isSubmitting: false,
       isRefreshingAll: false
     };
+
+    function createDefaultTapState() {
+      return { name: false, spec: false, qty: false };
+    }
+
+    function isAllThreeTapped(idx) {
+      const t = state.itemTapState[idx] || createDefaultTapState();
+      return Boolean(t.name && t.spec && t.qty);
+    }
 
     function safeGetStorage(key) {
       try {
@@ -741,7 +750,7 @@
       if (!plNo) return;
       safeSetStorage(getDraftStorageKey(plNo), JSON.stringify({
         inspectionResults: state.inspectionResults,
-        unlockedMap: state.unlockedMap,
+        itemTapState: state.itemTapState,
         confirmedMap: state.confirmedMap
       }));
     }
@@ -946,7 +955,7 @@
           plLineIndex: toNum(it?.plLineIndex ?? idx)
         }));
         state.inspectionResults = {};
-        state.unlockedMap = {};
+        state.itemTapState = {};
         state.confirmedMap = {};
         state.showSentItems = false;
         state.isReeditingCompletedPl = isPlAlreadySentToday(cleanPlNo);
@@ -957,7 +966,7 @@
             hasException: false,
             discrepancies: []
           };
-          state.unlockedMap[idx] = false;
+          state.itemTapState[idx] = createDefaultTapState();
           state.confirmedMap[idx] = false;
         });
 
@@ -970,11 +979,16 @@
             }
           });
         }
-        if (draft && draft.unlockedMap) {
-          Object.keys(draft.unlockedMap).forEach(k => {
+        if (draft && draft.itemTapState) {
+          Object.keys(draft.itemTapState).forEach(k => {
             const idx = Number(k);
-            if (Number.isFinite(idx) && idx in state.unlockedMap) {
-              state.unlockedMap[idx] = Boolean(draft.unlockedMap[idx]);
+            const t = draft.itemTapState[k];
+            if (Number.isFinite(idx) && idx in state.itemTapState && t) {
+              state.itemTapState[idx] = {
+                name: Boolean(t.name),
+                spec: Boolean(t.spec),
+                qty: Boolean(t.qty)
+              };
             }
           });
         }
@@ -1036,8 +1050,8 @@
       }
     }
 
-    // 商品名・カラー／サイズ・予定数量をタップして確認・ロック解除
-    function unlockItemForInspection(idx) {
+    // 商品名・カラー／サイズ・予定数量をそれぞれ個別にタップして確認トグル
+    function toggleItemPartTap(idx, partKey) {
       const item = state.currentPlItems[idx];
       if (!item) return;
       if (!state.inspectionResults[idx]) {
@@ -1047,11 +1061,16 @@
           discrepancies: []
         };
       }
-      if (!state.unlockedMap[idx]) {
-        state.unlockedMap[idx] = true;
-        saveDraftForPl(state.activePlNo);
-        renderInspectionItems();
+      const curTap = state.itemTapState[idx] || createDefaultTapState();
+      curTap[partKey] = !Boolean(curTap[partKey]);
+      state.itemTapState[idx] = curTap;
+
+      if (!isAllThreeTapped(idx)) {
+        state.confirmedMap[idx] = false;
       }
+
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
 
     function renderInspectionItems() {
@@ -1097,7 +1116,8 @@
 
       container.innerHTML = visibleEntries.map(({ item, idx, lineIdx }) => {
         const res = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
-        const isUnlocked = Boolean(state.unlockedMap[idx]);
+        const tap = state.itemTapState[idx] || createDefaultTapState();
+        const isUnlocked = isAllThreeTapped(idx);
         const isConfirmed = Boolean(state.confirmedMap[idx]);
         const isAlreadySent = sentLineSet.has(lineIdx);
         const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
@@ -1106,13 +1126,18 @@
         const planQty = toNum(item.planQty);
         const hasDiff = discList.length > 0 || totalPreviewQty !== planQty;
 
+        const productName = item.jpDesign || item.mexDesign || '-';
+        const colorText = item.jpColor || item.mexColor || '-';
+        const sizeText = item.jpSize || item.mexSize || '-';
+
+        const tappedCount = [tap.name, tap.spec, tap.qty].filter(Boolean).length;
         const statusBadge = isAlreadySent
           ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-700">送信済</span>'
           : (isConfirmed
               ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${hasDiff ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${hasDiff ? '確認済（差異あり）' : '確認済'}</span>`
               : (isUnlocked
-                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">確認中（入力可）</span>'
-                  : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600">未確認（要タップ）</span>'));
+                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800">3点確認済（入力可）</span>'
+                  : `<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-900">個別タップ ${tappedCount}/3</span>`));
 
         const discChipsHtml = discList.map((d, dIdx) => {
           const targetDesc = d.targetItemCode
@@ -1127,28 +1152,60 @@
         }).join('');
 
         const disabledAttr = isUnlocked ? '' : 'disabled';
-        const disabledClass = isUnlocked ? '' : 'opacity-45 cursor-not-allowed';
+        const disabledClass = isUnlocked ? '' : 'opacity-40 cursor-not-allowed';
+
+        const nameBoxClass = tap.name
+          ? 'bg-emerald-50 border-emerald-500 text-slate-950'
+          : 'bg-slate-50 hover:bg-amber-50/70 border-slate-200 hover:border-amber-400 text-slate-900';
+        const specBoxClass = tap.spec
+          ? 'bg-emerald-50 border-emerald-500 text-slate-950'
+          : 'bg-slate-50 hover:bg-amber-50/70 border-slate-200 hover:border-amber-400 text-slate-900';
+        const qtyBoxClass = tap.qty
+          ? 'bg-emerald-50 border-emerald-500 text-slate-950'
+          : 'bg-slate-50 hover:bg-amber-50/70 border-slate-200 hover:border-amber-400 text-slate-900';
 
         return `
-          <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/20' : 'border-emerald-300 bg-emerald-50/20') : (isUnlocked ? 'border-amber-300' : 'border-slate-200')} p-4 space-y-3 shadow-2xs">
-            <div onclick="unlockItemForInspection(${idx})" role="button" tabindex="0" class="flex items-start justify-between gap-2 cursor-pointer select-none rounded-xl -m-1 p-1 hover:bg-slate-50/80 transition">
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
-                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${lineIdx + 1}</span>
-                  ${statusBadge}
+          <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/10' : 'border-emerald-300 bg-emerald-50/10') : (isUnlocked ? 'border-emerald-300' : 'border-slate-200')} p-4 space-y-3 shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
+                <span class="text-xs font-bold text-slate-400 tabular-nums">#${lineIdx + 1}</span>
+                ${statusBadge}
+              </div>
+            </div>
+
+            <!-- 1. 商品名（個別タップ） -->
+            <button type="button" onclick="toggleItemPartTap(${idx}, 'name')" class="w-full text-left p-3.5 rounded-2xl border-2 transition select-none ${nameBoxClass}">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] font-black tracking-wide ${tap.name ? 'text-emerald-700' : 'text-slate-500'}">
+                  商品名 ${tap.name ? '✓ 確認済' : '（タップして確認）'}
+                </span>
+              </div>
+              <div class="text-lg sm:text-xl font-black leading-snug mt-0.5 break-words">
+                ${escapeHtml(productName)}
+              </div>
+            </button>
+
+            <!-- 2. カラー／サイズ と 3. 予定数量（それぞれ個別タップ） -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <button type="button" onclick="toggleItemPartTap(${idx}, 'spec')" class="sm:col-span-2 text-left p-3.5 rounded-2xl border-2 transition select-none ${specBoxClass}">
+                <div class="text-[11px] font-black tracking-wide ${tap.spec ? 'text-emerald-700' : 'text-slate-500'}">
+                  カラー / サイズ ${tap.spec ? '✓ 確認済' : '（タップして確認）'}
                 </div>
-                <h3 class="text-base font-black text-slate-900 mt-1">${escapeHtml(item.jpDesign || item.mexDesign || '-')}</h3>
-                <p class="text-xs text-slate-600 font-bold">
-                  日本: ${escapeHtml(item.jpColor || '-')} / ${escapeHtml(item.jpSize || '-')}
-                  <span class="text-slate-400 mx-1">|</span>
-                  MEX: ${escapeHtml(item.mexDesign || '-')} / ${escapeHtml(item.mexColor || '-')} / ${escapeHtml(item.mexSize || '-')}
-                </p>
-              </div>
-              <div class="text-right shrink-0">
-                <div class="text-[11px] font-bold text-slate-400">予定数</div>
-                <div class="text-xl font-black text-slate-900 tabular-nums">${planQty}</div>
-              </div>
+                <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
+                  <span class="text-base sm:text-lg font-black">カラー: ${escapeHtml(colorText)}</span>
+                  <span class="text-base sm:text-lg font-black">サイズ: ${escapeHtml(sizeText)}</span>
+                </div>
+              </button>
+
+              <button type="button" onclick="toggleItemPartTap(${idx}, 'qty')" class="text-left sm:text-right p-3.5 rounded-2xl border-2 transition select-none ${qtyBoxClass}">
+                <div class="text-[11px] font-black tracking-wide ${tap.qty ? 'text-emerald-700' : 'text-slate-500'}">
+                  予定数量 ${tap.qty ? '✓ 確認済' : '（タップして確認）'}
+                </div>
+                <div class="text-2xl sm:text-3xl font-black tabular-nums mt-0.5">
+                  ${planQty}
+                </div>
+              </button>
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
@@ -1178,7 +1235,7 @@
     }
 
     function adjustActualQty(idx, delta) {
-      if (!state.unlockedMap[idx]) return;
+      if (!isAllThreeTapped(idx)) return;
       const item = state.currentPlItems[idx];
       if (!item) return;
       const cur = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
@@ -1191,7 +1248,7 @@
     }
 
     function toggleConfirmItem(idx) {
-      if (!state.unlockedMap[idx]) return;
+      if (!isAllThreeTapped(idx)) return;
       const item = state.currentPlItems[idx];
       if (!item) return;
       if (!state.inspectionResults[idx]) {
@@ -1207,7 +1264,7 @@
     }
 
     function openDiscrepancyModal(idx) {
-      if (!state.unlockedMap[idx]) return;
+      if (!isAllThreeTapped(idx)) return;
       state.activeDiscItemIndex = idx;
       state.tempDiscData = null;
       const item = state.currentPlItems[idx] || {};
@@ -1409,7 +1466,7 @@
       cur.hasException = true;
 
       state.inspectionResults[idx] = cur;
-      state.unlockedMap[idx] = true;
+      state.itemTapState[idx] = { name: true, spec: true, qty: true };
       state.confirmedMap[idx] = true;
       state.tempDiscData = null;
 
@@ -1430,7 +1487,7 @@
       const confirmedIndices = getConfirmedIndices();
       const unconfirmedIndices = getUnconfirmedIndices();
       if (confirmedIndices.length === 0) {
-        alert('送信対象のタップ確認済み品目がありません。先に品目をタップして「確認」してください。');
+        alert('送信対象の確認済み品目がありません。3点タップ後に「確認」を押してください。');
         return;
       }
 
@@ -1467,7 +1524,7 @@
       const unconfirmedIndices = typeof getUnconfirmedIndices === 'function' ? getUnconfirmedIndices() : [];
 
       if (confirmedIndices.length === 0) {
-        alert('送信対象のタップ確認済み品目がありません。');
+        alert('送信対象の確認済み品目がありません。');
         return;
       }
 
@@ -1557,7 +1614,7 @@
           }
 
           const completeMsg = remainingUnworkedSnapshots.length > 0
-            ? `確認済みの ${confirmedIndices.length} 品目を送信しました（一部未検品）。\n未タップの ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
+            ? `確認済みの ${confirmedIndices.length} 品目を送信しました（一部未検品）。\n未確認の ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
             : '検品データを保存し、差異確認シートを更新しました！';
 
           setTimeout(() => {
