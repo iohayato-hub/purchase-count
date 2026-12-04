@@ -86,7 +86,6 @@
 
     <!-- ビュー1: PL番号テンキー入力＆本日の進捗サマリー -->
     <section id="view-pl-entry" class="space-y-5">
-      <!-- 本日の進捗サマリー -->
       <div class="space-y-2">
         <div class="flex items-center justify-between">
           <h2 class="text-xs font-black text-slate-600 tracking-wide">本日の進捗サマリー</h2>
@@ -169,7 +168,7 @@
             <div>
               <div class="flex items-center gap-2">
                 <h2 id="inspection-pl-title" class="text-lg font-black text-slate-900 tabular-nums">PL: -</h2>
-                <span id="inspection-pl-badge" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800">検品中</span>
+                <span id="inspection-pl-badge" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800">未検品</span>
               </div>
               <p id="inspection-progress-sub" class="text-xs text-slate-500 font-bold tabular-nums">確認済み 0 / 0 品目</p>
             </div>
@@ -183,7 +182,6 @@
           </div>
         </div>
 
-        <!-- 未作業品目バナー -->
         <div id="unworked-items-banner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div class="text-xs font-bold text-amber-900">
             <span id="unworked-items-count-text">未作業品目があります。</span>
@@ -194,7 +192,6 @@
         </div>
       </div>
 
-      <!-- 品目カード一覧 -->
       <div id="inspection-items-container" class="space-y-3 pb-20"></div>
     </section>
 
@@ -375,14 +372,16 @@
     const STORAGE_KEYS = {
       GAS_URL: 'purchase_count_gas_url_v1',
       MASTER_CACHE: 'purchase_count_master_cache_v1',
+      PL_CACHE: 'purchase_count_pl_cache_v1',
       INSPECTOR_NAME: 'purchase_count_inspector_name_v1',
       HISTORY_PREFIX: 'purchase_count_history_',
       UNWORKED_PREFIX: 'purchase_count_unworked_',
-      DRAFT_PREFIX: 'purchase_count_draft_'
+      DRAFT_PREFIX: 'purchase_count_draft_',
+      SENT_COUNT_PREFIX: 'purchase_count_sent_items_'
     };
 
     const state = {
-      gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || '',
+      gasUrl: safeGetStorage(STORAGE_KEYS.GAS_URL) || '',
       masterList: [],
       plList: [],
       keypadValue: '',
@@ -393,8 +392,37 @@
       activeDiscItemIndex: null,
       tempDiscData: null,
       isReeditingCompletedPl: false,
-      isSubmitting: false
+      isSubmitting: false,
+      isRefreshingAll: false
     };
+
+    function safeGetStorage(key) {
+      try {
+        return localStorage.getItem(key);
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function safeSetStorage(key, val) {
+      try {
+        localStorage.setItem(key, val);
+      } catch (e) {}
+    }
+
+    function safeRemoveStorage(key) {
+      try {
+        localStorage.removeItem(key);
+      } catch (e) {}
+    }
+
+    function refreshIcons(rootEl) {
+      try {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons({ root: rootEl || document.body });
+        }
+      } catch (e) {}
+    }
 
     function getTodayKey() {
       const now = new Date();
@@ -445,6 +473,16 @@
       } catch (e) {
         throw new Error('サーバー応答のJSON解析に失敗しました: ' + text.slice(0, 120));
       }
+    }
+
+    function stopHeaderRefreshSpin() {
+      const byId = document.getElementById('btn-header-refresh-icon');
+      if (byId) {
+        byId.classList.remove('animate-spin');
+      }
+      document.querySelectorAll('#btn-header-refresh-icon, [data-lucide="refresh-cw"], svg.lucide-refresh-cw').forEach(el => {
+        el.classList.remove('animate-spin');
+      });
     }
 
     function setSubmitButtonBusy(busy) {
@@ -499,8 +537,10 @@
       });
       if (viewId === 'view-pl-list') {
         renderPLListView();
+      } else if (viewId === 'view-pl-entry') {
+        renderProgressSummary();
       }
-      lucide.createIcons();
+      refreshIcons(document.getElementById(viewId));
     }
 
     function updateKeypadDisplay() {
@@ -544,7 +584,7 @@
 
     function getTodayHistory() {
       try {
-        const raw = localStorage.getItem(getHistoryStorageKey());
+        const raw = safeGetStorage(getHistoryStorageKey());
         const arr = raw ? JSON.parse(raw) : [];
         return Array.isArray(arr) ? arr : [];
       } catch (e) {
@@ -566,7 +606,7 @@
           totalActual: totalActual,
           isPartialSubmit: Boolean(payload.isPartialSubmit)
         });
-        localStorage.setItem(getHistoryStorageKey(), JSON.stringify(list.slice(0, 100)));
+        safeSetStorage(getHistoryStorageKey(), JSON.stringify(list.slice(0, 100)));
         updateHeaderHistoryCount();
       } catch (e) {}
     }
@@ -588,7 +628,7 @@
 
     function getUnworkedItemsForPl(plNo) {
       try {
-        const raw = localStorage.getItem(getUnworkedStorageKey(plNo));
+        const raw = safeGetStorage(getUnworkedStorageKey(plNo));
         const arr = raw ? JSON.parse(raw) : [];
         return Array.isArray(arr) ? arr : [];
       } catch (e) {
@@ -597,14 +637,12 @@
     }
 
     function saveUnworkedItemsForPl(plNo, snapshots) {
-      try {
-        const key = getUnworkedStorageKey(plNo);
-        if (!snapshots || snapshots.length === 0) {
-          localStorage.removeItem(key);
-        } else {
-          localStorage.setItem(key, JSON.stringify(snapshots));
-        }
-      } catch (e) {}
+      const key = getUnworkedStorageKey(plNo);
+      if (!snapshots || snapshots.length === 0) {
+        safeRemoveStorage(key);
+      } else {
+        safeSetStorage(key, JSON.stringify(snapshots));
+      }
     }
 
     function buildUnworkedItemSnapshot(item, idx, res) {
@@ -623,23 +661,85 @@
       };
     }
 
+    function getSentIndicesStorageKey(plNo) {
+      return `${STORAGE_KEYS.SENT_COUNT_PREFIX}${getTodayKey()}_${String(plNo)}`;
+    }
+
+    function getSentLineIndicesForPl(plNo) {
+      try {
+        const raw = safeGetStorage(getSentIndicesStorageKey(plNo));
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr.map(toNum) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function recordSentLineIndicesForPl(plNo, sentLineIndices) {
+      const prev = new Set(getSentLineIndicesForPl(plNo));
+      (sentLineIndices || []).forEach(idx => prev.add(toNum(idx)));
+      safeSetStorage(getSentIndicesStorageKey(plNo), JSON.stringify(Array.from(prev)));
+    }
+
+    // PLごとの検品状態（未検品 / 一部未検品 / 検品済）を3段階で判定
+    function getPlStatusInfo(pl) {
+      const plNo = String(pl?.plNo || '');
+      const totalLines = toNum(pl?.totalLines);
+      const unworked = getUnworkedItemsForPl(plNo);
+      const sentIndices = getSentLineIndicesForPl(plNo);
+      const sentToday = isPlAlreadySentToday(plNo);
+      const gasDone = Boolean(pl?.isCompleted);
+
+      if (unworked.length > 0) {
+        return {
+          code: 'partial',
+          label: '一部未検品',
+          badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200',
+          borderClass: 'border-amber-300'
+        };
+      }
+
+      if (sentToday && totalLines > 0 && sentIndices.length < totalLines) {
+        return {
+          code: 'partial',
+          label: '一部未検品',
+          badgeClass: 'bg-amber-100 text-amber-800 border border-amber-200',
+          borderClass: 'border-amber-300'
+        };
+      }
+
+      if (gasDone || sentToday) {
+        return {
+          code: 'completed',
+          label: '検品済',
+          badgeClass: 'bg-emerald-100 text-emerald-700',
+          borderClass: 'border-slate-200'
+        };
+      }
+
+      return {
+        code: 'uninspected',
+        label: '未検品',
+        badgeClass: 'bg-slate-100 text-slate-700',
+        borderClass: 'border-slate-200'
+      };
+    }
+
     function getDraftStorageKey(plNo) {
       return `${STORAGE_KEYS.DRAFT_PREFIX}${getTodayKey()}_${String(plNo)}`;
     }
 
     function saveDraftForPl(plNo) {
       if (!plNo) return;
-      try {
-        localStorage.setItem(getDraftStorageKey(plNo), JSON.stringify({
-          inspectionResults: state.inspectionResults,
-          confirmedMap: state.confirmedMap
-        }));
-      } catch (e) {}
+      safeSetStorage(getDraftStorageKey(plNo), JSON.stringify({
+        inspectionResults: state.inspectionResults,
+        confirmedMap: state.confirmedMap
+      }));
     }
 
     function loadDraftForPl(plNo) {
       try {
-        const raw = localStorage.getItem(getDraftStorageKey(plNo));
+        const raw = safeGetStorage(getDraftStorageKey(plNo));
         return raw ? JSON.parse(raw) : null;
       } catch (e) {
         return null;
@@ -647,9 +747,7 @@
     }
 
     function clearDraftForPl(plNo) {
-      try {
-        localStorage.removeItem(getDraftStorageKey(plNo));
-      } catch (e) {}
+      safeRemoveStorage(getDraftStorageKey(plNo));
     }
 
     function updateMasterStatusText() {
@@ -666,9 +764,7 @@
       const json = await parseJsonSafely(res);
       if (json && json.status === 'success' && Array.isArray(json.data)) {
         state.masterList = json.data;
-        try {
-          localStorage.setItem(STORAGE_KEYS.MASTER_CACHE, JSON.stringify(json.data));
-        } catch (e) {}
+        safeSetStorage(STORAGE_KEYS.MASTER_CACHE, JSON.stringify(json.data));
         updateMasterStatusText();
         return json.data;
       }
@@ -685,6 +781,7 @@
       const json = await parseJsonSafely(res);
       if (json && json.status === 'success' && Array.isArray(json.plList)) {
         state.plList = json.plList;
+        safeSetStorage(STORAGE_KEYS.PL_CACHE, JSON.stringify(json.plList));
         renderProgressSummary();
         const listSec = document.getElementById('view-pl-list');
         if (listSec && !listSec.classList.contains('hidden')) {
@@ -696,6 +793,8 @@
     }
 
     async function refreshAllMasterAndPL(showToast = false) {
+      if (state.isRefreshingAll) return;
+      state.isRefreshingAll = true;
       const icon = document.getElementById('btn-header-refresh-icon');
       if (icon) icon.classList.add('animate-spin');
       try {
@@ -715,8 +814,8 @@
           alert('更新エラー: ' + (err?.message || err));
         }
       } finally {
-        if (icon) icon.classList.remove('animate-spin');
-        lucide.createIcons();
+        state.isRefreshingAll = false;
+        stopHeaderRefreshSpin();
       }
     }
 
@@ -729,15 +828,15 @@
       }
 
       container.innerHTML = state.plList.map(pl => {
-        const isDone = Boolean(pl.isCompleted);
-        const badgeClass = isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800';
-        const badgeLabel = isDone ? '検品済' : '未検品';
-        const qtyDisplay = isDone ? toNum(pl.actualTotalQty ?? pl.totalActualQty) : toNum(pl.totalPlanQty);
+        const st = getPlStatusInfo(pl);
+        const qtyDisplay = st.code === 'completed'
+          ? toNum(pl.actualTotalQty ?? pl.totalActualQty ?? pl.totalPlanQty)
+          : toNum(pl.totalPlanQty);
         return `
-          <button type="button" onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="min-w-[132px] px-3.5 py-2.5 rounded-xl bg-white hover:border-sky-400 border border-slate-200 text-left shrink-0 transition shadow-2xs">
+          <button type="button" onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="min-w-[144px] px-3.5 py-2.5 rounded-xl bg-white hover:border-sky-400 border ${st.borderClass} text-left shrink-0 transition shadow-2xs">
             <div class="flex items-center justify-between gap-2">
               <span class="text-sm font-black text-slate-900 tabular-nums">PL:${escapeHtml(pl.plNo)}</span>
-              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black ${badgeClass}">${badgeLabel}</span>
+              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black ${st.badgeClass}">${escapeHtml(st.label)}</span>
             </div>
             <div class="text-xs text-slate-500 font-bold mt-1 tabular-nums">
               ${toNum(pl.totalLines)}品目 / ${qtyDisplay}個
@@ -753,9 +852,17 @@
       if (!container) return;
 
       const list = Array.isArray(state.plList) ? state.plList : [];
-      const doneCount = list.filter(p => p.isCompleted).length;
+      let doneCount = 0;
+      let partialCount = 0;
+      list.forEach(p => {
+        const st = getPlStatusInfo(p);
+        if (st.code === 'completed') doneCount++;
+        else if (st.code === 'partial') partialCount++;
+      });
+      const uninspectedCount = Math.max(0, list.length - doneCount - partialCount);
+
       if (summaryText) {
-        summaryText.textContent = `全 ${list.length} PL（検品済 ${doneCount} / 未検品 ${list.length - doneCount}）`;
+        summaryText.textContent = `全 ${list.length} PL（検品済 ${doneCount} / 一部未検品 ${partialCount} / 未検品 ${uninspectedCount}）`;
       }
 
       if (list.length === 0) {
@@ -764,21 +871,19 @@
       }
 
       container.innerHTML = list.map(pl => {
-        const isDone = Boolean(pl.isCompleted);
+        const st = getPlStatusInfo(pl);
         return `
-          <div onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="bg-white rounded-2xl border border-slate-200 hover:border-sky-500 p-4 cursor-pointer transition shadow-2xs flex items-center justify-between">
+          <div onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="bg-white rounded-2xl border ${st.borderClass} hover:border-sky-500 p-4 cursor-pointer transition shadow-2xs flex items-center justify-between gap-2">
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-2 flex-wrap">
                 <span class="text-base font-black text-slate-900 tabular-nums">PL:${escapeHtml(pl.plNo)}</span>
-                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
-                  ${isDone ? '検品済' : '未検品'}
-                </span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${st.badgeClass}">${escapeHtml(st.label)}</span>
               </div>
               <p class="text-xs text-slate-500 font-bold mt-1 tabular-nums">
                 予定 ${toNum(pl.totalLines)}品目 / ${toNum(pl.totalPlanQty)}個
               </p>
             </div>
-            <span class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">検品する</span>
+            <span class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold shrink-0">検品する</span>
           </div>
         `;
       }).join('');
@@ -809,12 +914,15 @@
         }
 
         state.activePlNo = cleanPlNo;
-        state.currentPlItems = details;
+        state.currentPlItems = details.map((it, idx) => ({
+          ...it,
+          plLineIndex: toNum(it?.plLineIndex ?? idx)
+        }));
         state.inspectionResults = {};
         state.confirmedMap = {};
         state.isReeditingCompletedPl = isPlAlreadySentToday(cleanPlNo);
 
-        details.forEach((item, idx) => {
+        state.currentPlItems.forEach((item, idx) => {
           state.inspectionResults[idx] = {
             actualQty: toNum(item.planQty),
             hasException: false,
@@ -842,12 +950,16 @@
         }
 
         document.getElementById('inspection-pl-title').textContent = `PL:${cleanPlNo}`;
-        const plMeta = state.plList.find(p => String(p.plNo) === cleanPlNo);
+        const plMeta = state.plList.find(p => String(p.plNo) === cleanPlNo) || {
+          plNo: cleanPlNo,
+          totalLines: state.currentPlItems.length,
+          isCompleted: false
+        };
+        const st = getPlStatusInfo(plMeta);
         const badge = document.getElementById('inspection-pl-badge');
         if (badge) {
-          const isDone = Boolean(plMeta && plMeta.isCompleted);
-          badge.textContent = isDone ? '検品済（再検品・追加可）' : '検品中';
-          badge.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`;
+          badge.textContent = st.label;
+          badge.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${st.badgeClass}`;
         }
 
         renderInspectionItems();
@@ -935,7 +1047,7 @@
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
-                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${idx + 1}</span>
+                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${toNum(item.plLineIndex ?? idx) + 1}</span>
                   ${isConfirmed ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${hasDiff ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${hasDiff ? '確認済（差異あり）' : '確認済'}</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600">未確認</span>'}
                 </div>
                 <h3 class="text-base font-black text-slate-900 mt-1">${escapeHtml(item.jpDesign || item.mexDesign || '-')}</h3>
@@ -975,8 +1087,6 @@
           </div>
         `;
       }).join('');
-
-      lucide.createIcons();
     }
 
     function adjustActualQty(idx, delta) {
@@ -1048,8 +1158,8 @@
       if (reason === '商品違い') {
         state.tempDiscData = {
           reason: '商品違い',
-          qty: 1,
-          note: '',
+          qty: Math.max(1, toNum(document.getElementById('disc-qty-input')?.value || 1)),
+          note: (document.getElementById('disc-note-input')?.value || '').trim(),
           targetItemCode: '',
           targetItemName: '',
           targetColor: '',
@@ -1175,9 +1285,8 @@
     }
 
     function selectMixedItem(code, name, color, size) {
-      const qtyInputVal = document.getElementById('disc-qty-input')?.value;
-      const qty = Math.max(1, toNum(qtyInputVal || 1));
-      const note = (document.getElementById('disc-note-input')?.value || '').trim();
+      const qty = Math.max(1, toNum(state.tempDiscData?.qty ?? document.getElementById('disc-qty-input')?.value ?? 1));
+      const note = (state.tempDiscData?.note || document.getElementById('disc-note-input')?.value || '').trim();
 
       state.tempDiscData = {
         reason: '商品違い',
@@ -1271,9 +1380,7 @@
       }
 
       const inspectorName = (document.getElementById('inspector-name-input')?.value || '').trim() || '未記入';
-      try {
-        localStorage.setItem(STORAGE_KEYS.INSPECTOR_NAME, inspectorName);
-      } catch (e) {}
+      safeSetStorage(STORAGE_KEYS.INSPECTOR_NAME, inspectorName);
 
       const isPartialSubmit = unconfirmedIndices.length > 0;
       const alreadySent = Boolean(
@@ -1315,6 +1422,7 @@
         })
       };
 
+      const sentLineIndices = payload.items.map(it => toNum(it.plLineIndex));
       const remainingUnworkedSnapshots = unconfirmedIndices.map(idx =>
         typeof buildUnworkedItemSnapshot === 'function'
           ? buildUnworkedItemSnapshot(state.currentPlItems[idx], idx, state.inspectionResults[idx])
@@ -1332,6 +1440,7 @@
       try {
         const res = await fetch(state.gasUrl, {
           method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify(payload),
           signal: controller.signal
         });
@@ -1342,6 +1451,7 @@
 
         if (json && json.status === 'success') {
           if (typeof saveInspectionHistory === 'function') saveInspectionHistory(payload);
+          recordSentLineIndicesForPl(state.activePlNo, sentLineIndices);
           if (typeof saveUnworkedItemsForPl === 'function') saveUnworkedItemsForPl(state.activePlNo, remainingUnworkedSnapshots);
           if (typeof clearDraftForPl === 'function') clearDraftForPl(state.activePlNo);
           state.isReeditingCompletedPl = remainingUnworkedSnapshots.length > 0 || alreadySent;
@@ -1349,18 +1459,19 @@
           if (typeof closeSubmitConfirmModal === 'function') {
             closeSubmitConfirmModal();
           }
+          renderProgressSummary();
           if (typeof switchView === 'function') {
             switchView('view-pl-entry');
           }
 
           const completeMsg = remainingUnworkedSnapshots.length > 0
-            ? `確認済みの ${confirmedIndices.length} 品目を送信しました。\n未タップの ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
+            ? `確認済みの ${confirmedIndices.length} 品目を送信しました（一部未検品）。\n未タップの ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
             : '検品データを保存し、差異確認シートを更新しました！';
 
           setTimeout(() => {
             alert(completeMsg);
             if (typeof refreshPLDataFromGas === 'function') {
-              refreshPLDataFromGas(true);
+              refreshPLDataFromGas(true).catch(() => {});
             }
           }, 30);
         } else {
@@ -1393,9 +1504,7 @@
       const inp = document.getElementById('setting-gas-url-input');
       const nextUrl = String(inp?.value || '').trim();
       state.gasUrl = nextUrl;
-      try {
-        localStorage.setItem(STORAGE_KEYS.GAS_URL, nextUrl);
-      } catch (e) {}
+      safeSetStorage(STORAGE_KEYS.GAS_URL, nextUrl);
       closeSettingsModal();
       if (nextUrl) {
         await refreshAllMasterAndPL(true);
@@ -1413,7 +1522,7 @@
             <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
               <div>
                 <div class="font-black text-slate-900">PL:${escapeHtml(h.plNo)} <span class="text-slate-500 font-bold">(${escapeHtml(h.inspectorName)})</span></div>
-                <div class="text-slate-500 font-bold tabular-nums">${h.itemCount}品目 / 実績 ${h.totalActual}個${h.isPartialSubmit ? '（途中送信）' : ''}</div>
+                <div class="text-slate-500 font-bold tabular-nums">${h.itemCount}品目 / 実績 ${h.totalActual}個${h.isPartialSubmit ? '（一部未検品）' : ''}</div>
               </div>
               <div class="text-slate-400 font-bold tabular-nums">${escapeHtml(h.time)}</div>
             </div>
@@ -1443,6 +1552,7 @@
       try {
         const res = await fetch(state.gasUrl, {
           method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'updateDiffSheet' })
         });
         const json = await parseJsonSafely(res);
@@ -1462,6 +1572,7 @@
       try {
         const res = await fetch(state.gasUrl, {
           method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           body: JSON.stringify({ action: 'purgeAllPL' })
         });
         const json = await parseJsonSafely(res);
@@ -1473,19 +1584,18 @@
       }
     }
 
-    window.addEventListener('DOMContentLoaded', async () => {
-      lucide.createIcons();
+    window.addEventListener('DOMContentLoaded', () => {
       updateHeaderHistoryCount();
       updateKeypadDisplay();
 
-      const savedInspector = localStorage.getItem(STORAGE_KEYS.INSPECTOR_NAME);
+      const savedInspector = safeGetStorage(STORAGE_KEYS.INSPECTOR_NAME);
       const inspectorInput = document.getElementById('inspector-name-input');
       if (inspectorInput && savedInspector) {
         inspectorInput.value = savedInspector;
       }
 
       try {
-        const cachedMaster = localStorage.getItem(STORAGE_KEYS.MASTER_CACHE);
+        const cachedMaster = safeGetStorage(STORAGE_KEYS.MASTER_CACHE);
         if (cachedMaster) {
           const parsed = JSON.parse(cachedMaster);
           if (Array.isArray(parsed)) {
@@ -1495,8 +1605,21 @@
         }
       } catch (e) {}
 
+      try {
+        const cachedPl = safeGetStorage(STORAGE_KEYS.PL_CACHE);
+        if (cachedPl) {
+          const parsedPl = JSON.parse(cachedPl);
+          if (Array.isArray(parsedPl)) {
+            state.plList = parsedPl;
+            renderProgressSummary();
+          }
+        }
+      } catch (e) {}
+
+      refreshIcons(document.body);
+
       if (state.gasUrl) {
-        await refreshAllMasterAndPL(false);
+        refreshAllMasterAndPL(false).catch(() => {});
       }
     });
   </script>
