@@ -1,393 +1,411 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>仕入カウント確認アプリ</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet" />
   <style>
-    body { -webkit-tap-highlight-color: transparent; }
-    .pb-safe { padding-bottom: env(safe-area-inset-bottom, 1rem); }
-    .no-scrollbar::-webkit-scrollbar { display: none; }
-    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
   </style>
 </head>
-<body class="bg-slate-100 text-slate-800 font-sans min-h-screen flex flex-col select-none">
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
 
-  <!-- ヘッダー（主要操作と設定・更新を整理） -->
-  <header class="bg-slate-900 text-white px-3 py-2.5 shadow-md flex items-center justify-between shrink-0 gap-2">
-    <div class="flex items-center gap-1.5 min-w-0">
-      <span class="text-base shrink-0">📦</span>
-      <h1 class="text-xs sm:text-sm font-black tracking-wider truncate">仕入カウント確認</h1>
-    </div>
-    <div class="flex items-center gap-1.5 shrink-0">
-      <button onclick="openHistoryModal()" class="px-2.5 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold active:scale-95 flex items-center gap-1 shadow" title="本日の送信履歴">
-        <span>📜 履歴</span>
-        <span id="header-history-badge" class="bg-amber-950/70 px-1.5 py-0.2 rounded-full text-[10px] font-mono">0</span>
-      </button>
-      <button onclick="openPLListModal()" class="px-2.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold active:scale-95 flex items-center gap-1 shadow" title="取込PL一覧">
-        <span>📂 PL一覧</span>
-      </button>
-      <button onclick="refreshPLDataFromGas(false)" class="px-2 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold active:scale-95" title="PLデータ取込">
-        📥取込
-      </button>
-      <button onclick="fetchMasterFromGas(false)" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs active:scale-95" title="商品マスタ更新">
-        🔄
-      </button>
-      <button onclick="openSettingsModal()" class="p-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-700 text-xs active:scale-95" title="設定">
-        ⚙️
-      </button>
+  <!-- ヘッダー -->
+  <header class="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
+        <button type="button" onclick="switchView('view-pl-entry')" class="font-black text-sm sm:text-base tracking-tight truncate hover:text-emerald-300 transition">
+          仕入カウント確認
+        </button>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
+        <button type="button" onclick="openHistoryModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold flex items-center gap-1 transition">
+          <i data-lucide="history" class="w-3.5 h-3.5 text-amber-400"></i>
+          <span>履歴</span>
+          <span id="header-history-count" class="px-1.5 py-0.2 rounded-full bg-amber-500 text-slate-950 text-[10px] font-black tabular-nums">0</span>
+        </button>
+
+        <button type="button" onclick="switchView('view-pl-list')" class="px-2.5 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-xs font-bold flex items-center gap-1 transition">
+          <i data-lucide="list-checks" class="w-3.5 h-3.5"></i>
+          <span>PL一覧</span>
+        </button>
+
+        <button type="button" onclick="openImportModal()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold flex items-center gap-1 transition">
+          <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5 text-emerald-400"></i>
+          <span>取込</span>
+        </button>
+
+        <button type="button" onclick="refreshAllMasterAndPL(true)" title="マスタ・PL更新" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <i data-lucide="refresh-cw" id="btn-header-refresh-icon" class="w-4 h-4"></i>
+        </button>
+
+        <button type="button" onclick="openSettingsModal()" title="設定" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+          <i data-lucide="settings" class="w-4 h-4"></i>
+        </button>
+      </div>
     </div>
   </header>
 
-  <!-- メインコンテンツ領域 -->
-  <main class="flex-1 flex flex-col overflow-hidden relative">
-
-    <!-- VIEW 1: PL入力画面（シンプル＆テンキー中心） -->
-    <div id="view-pl-entry" class="flex-1 flex flex-col justify-between p-3.5 pb-safe overflow-y-auto gap-3">
-      <div class="space-y-2.5">
-        <!-- マスタ連携状況バー -->
-        <div class="bg-white border border-slate-200 rounded-2xl px-3.5 py-2 shadow-sm flex items-center justify-between">
-          <span class="text-xs font-bold text-slate-600">📌 商品マスタ</span>
-          <span id="card-master-count" class="text-xs text-emerald-700 font-mono font-bold">マスタ未読込</span>
-        </div>
-
-        <!-- PL番号ごとの未作業品目・作業中PL（該当がある場合のみコンパクト表示） -->
-        <div id="unworked-items-bar" class="hidden bg-amber-50 border border-amber-300 rounded-2xl p-2.5 shadow-sm space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-black text-amber-950">⏳ PL別 未作業品目（追加検品）</span>
-            <span id="unworked-pl-count" class="text-[11px] font-mono font-bold text-amber-800">0 PL</span>
-          </div>
-          <div id="unworked-items-list" class="space-y-1.5 max-h-36 overflow-y-auto pr-0.5"></div>
-        </div>
-
-        <div id="active-drafts-bar" class="hidden bg-indigo-50 border border-indigo-200 rounded-2xl p-2.5 shadow-sm space-y-1.5">
-          <div class="flex items-center justify-between">
-            <span class="text-xs font-black text-indigo-950">📝 作業中のPL</span>
-            <span id="active-drafts-count" class="text-[11px] font-mono font-bold text-indigo-700">0件</span>
-          </div>
-          <div id="active-drafts-chips" class="flex gap-2 overflow-x-auto no-scrollbar"></div>
-        </div>
-
-        <!-- 本日の進捗サマリー（横スクロール式 1列） -->
-        <div class="space-y-1">
-          <div class="flex items-center justify-between px-1">
-            <span class="text-xs font-bold text-slate-600">本日の進捗サマリー</span>
-            <button onclick="openPLListModal()" class="text-xs text-sky-600 font-bold hover:underline">全リスト ➔</button>
-          </div>
-          <div id="pl-dashboard-scroll" class="flex gap-2 overflow-x-auto no-scrollbar py-0.5 px-0.5">
-            <div class="text-center py-2.5 px-5 text-xs text-slate-400 bg-white rounded-xl border border-slate-200 shrink-0">PLデータ未取込（「📥取込」を押してください）</div>
-          </div>
-        </div>
+  <!-- ステータスバー（商品マスタ連携状況） -->
+  <div class="bg-white border-b border-slate-200">
+    <div class="max-w-6xl mx-auto px-3 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs">
+      <div class="flex items-center gap-2 font-bold text-slate-700">
+        <i data-lucide="database" class="w-3.5 h-3.5 text-rose-500"></i>
+        <span>商品マスタ</span>
       </div>
-
-      <!-- テンキー入力エリア -->
-      <div class="my-auto py-1 max-w-sm mx-auto w-full">
-        <div class="text-center mb-2">
-          <span class="text-[11px] font-bold text-slate-500 tracking-wider block">PL番号をテンキー入力</span>
-          <div class="mt-1 h-14 bg-white border-2 border-slate-300 rounded-2xl flex items-center justify-center px-4 shadow-sm">
-            <span id="pl-keypad-display" class="text-2xl font-black font-mono tracking-widest text-slate-400">
-              PL番号を入力
-            </span>
-          </div>
-        </div>
-
-        <div class="grid grid-cols-3 gap-2">
-          <button onclick="pressPlKeypad('1')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">1</button>
-          <button onclick="pressPlKeypad('2')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">2</button>
-          <button onclick="pressPlKeypad('3')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">3</button>
-          <button onclick="pressPlKeypad('4')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">4</button>
-          <button onclick="pressPlKeypad('5')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">5</button>
-          <button onclick="pressPlKeypad('6')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">6</button>
-          <button onclick="pressPlKeypad('7')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">7</button>
-          <button onclick="pressPlKeypad('8')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">8</button>
-          <button onclick="pressPlKeypad('9')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">9</button>
-          <button onclick="clearPlKeypad()" class="h-13 py-3 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-2xl text-xs font-black text-rose-600 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">C</button>
-          <button onclick="pressPlKeypad('0')" class="h-13 py-3 bg-white hover:bg-slate-100 active:bg-slate-200 rounded-2xl text-xl font-black text-slate-800 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">0</button>
-          <button onclick="backspacePlKeypad()" class="h-13 py-3 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 rounded-2xl text-sm font-bold text-slate-700 shadow-sm active:scale-95 transition-transform flex items-center justify-center border border-slate-300">⌫</button>
-        </div>
-
-        <button onclick="confirmPlKeypad()" class="w-full mt-3 h-13 py-3.5 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-black text-sm sm:text-base rounded-2xl shadow-md flex items-center justify-center gap-2 transition-all">
-          <span>PL番号を確定して検品開始</span>
-          <span>➔</span>
-        </button>
+      <div id="master-status-text" class="font-bold text-slate-600 tabular-nums">
+        商品マスタ 0件連携中
       </div>
     </div>
+  </div>
 
-    <!-- VIEW 2: 検品画面 -->
-    <div id="view-inspecting" class="flex-1 flex flex-col justify-between overflow-hidden hidden">
-      <div class="px-3 py-2 bg-white border-b border-slate-200 flex items-center justify-between text-xs shadow-sm gap-2">
-        <div class="min-w-0">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span id="inspect-edit-badge" class="hidden px-2 py-0.5 rounded bg-amber-100 text-amber-900 font-black text-[10px] border border-amber-300">
-              ✏️ 修正・追加モード
-            </span>
-            <span id="inspect-progress-badge" class="px-2 py-0.5 rounded bg-sky-50 text-sky-900 font-mono font-black text-[11px] border border-sky-200">
-              確認済: 0 / 0 品目
-            </span>
-          </div>
-          <span id="inspect-pl-label" class="font-mono font-black text-slate-900 text-base">PL -</span>
-        </div>
-        <div class="flex items-center gap-1.5 shrink-0">
-          <button id="btn-jump-unconfirmed" onclick="jumpToNextUnconfirmedCard()" class="px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-black active:scale-95">
-            次の未確認 ➔
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-3 sm:px-6 py-4 space-y-6">
+
+    <!-- ビュー1: PL番号テンキー入力＆本日の進捗サマリー -->
+    <section id="view-pl-entry" class="space-y-5">
+      <!-- 本日の進捗サマリー -->
+      <div class="space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-xs font-black text-slate-600 tracking-wide">本日の進捗サマリー</h2>
+          <button type="button" onclick="switchView('view-pl-list')" class="text-xs font-bold text-sky-600 hover:text-sky-700 flex items-center gap-0.5">
+            <span>全リスト</span>
+            <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
           </button>
-          <button onclick="backToPlEntry()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700">PL選択へ</button>
+        </div>
+
+        <div id="progress-summary-cards" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+          <div class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-400 font-bold shrink-0">
+            PLデータを読み込み中...
+          </div>
         </div>
       </div>
 
-      <div id="inspection-cards-container" class="flex-1 overflow-y-auto p-3 space-y-3"></div>
+      <!-- テンキー入力カード -->
+      <div class="max-w-md mx-auto bg-white rounded-3xl border border-slate-200 shadow-sm p-4 sm:p-6 space-y-4">
+        <div class="text-center space-y-1">
+          <p class="text-xs font-bold text-slate-500">PL番号をテンキー入力</p>
+          <div id="pl-keypad-display" class="w-full py-3.5 px-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-2xl font-black tracking-widest text-slate-800 tabular-nums select-none">
+            <span class="text-slate-400 text-lg font-bold tracking-normal">PL番号を入力</span>
+          </div>
+        </div>
 
-      <div class="p-3 bg-white border-t border-slate-200 pb-safe shadow-lg">
-        <button id="btn-goto-confirm" onclick="goToConfirmScreen()" class="w-full py-3.5 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-md bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.98]">
-          <span>送信前の最終確認プレビューへ</span>
-          <span>➔</span>
+        <div class="grid grid-cols-3 gap-2.5">
+          <button type="button" onclick="appendKeypadDigit('1')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">1</button>
+          <button type="button" onclick="appendKeypadDigit('2')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">2</button>
+          <button type="button" onclick="appendKeypadDigit('3')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">3</button>
+          <button type="button" onclick="appendKeypadDigit('4')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">4</button>
+          <button type="button" onclick="appendKeypadDigit('5')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">5</button>
+          <button type="button" onclick="appendKeypadDigit('6')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">6</button>
+          <button type="button" onclick="appendKeypadDigit('7')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">7</button>
+          <button type="button" onclick="appendKeypadDigit('8')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">8</button>
+          <button type="button" onclick="appendKeypadDigit('9')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">9</button>
+          <button type="button" onclick="clearKeypadInput()" class="h-14 rounded-2xl bg-rose-50 hover:bg-rose-100 active:scale-[0.98] border border-rose-200 text-base font-black text-rose-600 transition">C</button>
+          <button type="button" onclick="appendKeypadDigit('0')" class="h-14 rounded-2xl bg-white hover:bg-slate-50 active:scale-[0.98] border border-slate-200 text-xl font-black text-slate-800 shadow-2xs transition">0</button>
+          <button type="button" onclick="backspaceKeypadInput()" class="h-14 rounded-2xl bg-slate-100 hover:bg-slate-200 active:scale-[0.98] border border-slate-200 flex items-center justify-center text-slate-700 transition" aria-label="1文字削除">
+            <i data-lucide="delete" class="w-5 h-5"></i>
+          </button>
+        </div>
+
+        <button type="button" onclick="startInspectionFromKeypad()" class="w-full h-13 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-500 active:scale-[0.99] text-white font-black text-sm sm:text-base shadow-sm flex items-center justify-center gap-2 transition">
+          <span>PL番号を確定して検品開始</span>
+          <i data-lucide="arrow-right" class="w-4 h-4"></i>
         </button>
       </div>
-    </div>
+    </section>
 
-    <!-- VIEW 3: 最終確認プレビュー画面 -->
-    <div id="view-confirm" class="flex-1 flex flex-col justify-between overflow-hidden hidden">
-      <div class="p-3 bg-white border-b border-slate-200 flex items-center justify-between shadow-sm">
+    <!-- ビュー2: PL一覧 -->
+    <section id="view-pl-list" class="hidden space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-4 rounded-2xl border border-slate-200">
         <div>
-          <h3 class="text-sm font-bold text-slate-900">送信前 最終確認リスト</h3>
-          <p id="confirm-pl-sub" class="text-xs text-slate-500">PL の検品結果</p>
+          <h2 class="text-base font-black text-slate-900">PL一覧</h2>
+          <p id="pl-list-summary-text" class="text-xs text-slate-500 font-bold mt-0.5">読み込み中...</p>
         </div>
-        <button onclick="backToInspectionScreen()" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 rounded-xl text-xs font-bold text-slate-700">修正に戻る</button>
-      </div>
-
-      <div id="confirm-items-container" class="flex-1 overflow-y-auto p-3 space-y-2.5"></div>
-
-      <div class="p-3 bg-white border-t border-slate-200 pb-safe space-y-2 shadow-lg">
         <div class="flex items-center gap-2">
-          <label class="text-xs font-bold text-slate-700 shrink-0">作業責任者:</label>
-          <input type="text" id="inspector-name-input" value="伊尾" class="flex-1 px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-slate-50">
+          <button type="button" onclick="refreshPLDataFromGas(true)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1 transition">
+            <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+            <span>最新化</span>
+          </button>
+          <button type="button" onclick="switchView('view-pl-entry')" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-bold text-white transition">
+            テンキーへ戻る
+          </button>
         </div>
-        <button id="btn-open-submit-modal" onclick="openSubmitConfirmModal()" class="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm sm:text-base rounded-2xl shadow-md active:scale-98 transition-all">
-          確認リストを表示して送信へ進む 🚀
-        </button>
       </div>
-    </div>
+
+      <div id="pl-list-container" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+    </section>
+
+    <!-- ビュー3: 品目別検品画面 -->
+    <section id="view-inspection" class="hidden space-y-4">
+      <div class="bg-white rounded-2xl border border-slate-200 p-4 space-y-3 shadow-2xs">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <button type="button" onclick="exitInspectionToHome()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1 transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              <span>戻る</span>
+            </button>
+            <div>
+              <div class="flex items-center gap-2">
+                <h2 id="inspection-pl-title" class="text-lg font-black text-slate-900 tabular-nums">PL: -</h2>
+                <span id="inspection-pl-badge" class="px-2 py-0.5 rounded-full text-[11px] font-black bg-amber-100 text-amber-800">検品中</span>
+              </div>
+              <p id="inspection-progress-sub" class="text-xs text-slate-500 font-bold tabular-nums">確認済み 0 / 0 品目</p>
+            </div>
+          </div>
+
+          <div class="flex items-center gap-2 w-full sm:w-auto">
+            <input type="text" id="inspector-name-input" placeholder="作業者氏名" class="flex-1 sm:w-40 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:border-emerald-500" />
+            <button type="button" onclick="openSubmitConfirmModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-2xs transition shrink-0">
+              送信確認へ
+            </button>
+          </div>
+        </div>
+
+        <!-- 未作業品目バナー -->
+        <div id="unworked-items-banner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+          <div class="text-xs font-bold text-amber-900">
+            <span id="unworked-items-count-text">未作業品目があります。</span>
+          </div>
+          <button type="button" onclick="focusFirstUnconfirmedItem()" class="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-black transition">
+            未確認品目へ移動
+          </button>
+        </div>
+      </div>
+
+      <!-- 品目カード一覧 -->
+      <div id="inspection-items-container" class="space-y-3 pb-20"></div>
+    </section>
 
   </main>
 
-  <!-- 送信前 最終確認モーダル -->
-  <div id="modal-submit-confirm" class="fixed inset-0 bg-slate-900/70 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col max-h-[88vh] overflow-hidden">
-      <div class="p-4 bg-slate-900 text-white flex items-center justify-between shrink-0">
+  <!-- モーダル1: 差異あり／理由選択 -->
+  <div id="modal-discrepancy" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
         <div>
-          <h3 class="font-black text-sm sm:text-base">⚠️ この仕入数で間違いないですか？</h3>
-          <p id="submit-modal-meta" class="text-[11px] text-slate-300 mt-0.5"></p>
+          <h3 class="text-base font-black text-slate-900">差異情報の入力</h3>
+          <p id="disc-target-item-label" class="text-xs text-slate-500 font-bold mt-0.5"></p>
         </div>
-        <button onclick="closeSubmitConfirmModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
-      </div>
-
-      <div id="submit-modal-unconfirmed-banner" class="hidden px-4 py-2.5 bg-rose-50 border-b border-rose-300 text-rose-900 text-xs font-bold shrink-0">
-        ⚠️ 未タップ確認の品目があります。「間違いないので送信する」を押すと、確認済み品目のみ送信し、未タップ品目はこのPLの「未作業品目」として残ります。
-      </div>
-
-      <div id="submit-modal-reedit-banner" class="hidden px-4 py-2 bg-amber-50 border-b border-amber-300 text-amber-900 text-xs font-bold shrink-0">
-        ✏️ すでに送信済みのPL番号です。「間違いないので送信する」を押すと既存送信分を保持したまま対象品目が更新・追加されます。
-      </div>
-
-      <div id="submit-modal-items-body" class="p-4 overflow-y-auto flex-1 space-y-2.5 bg-slate-50"></div>
-
-      <div class="p-3.5 bg-white border-t border-slate-200 flex items-center justify-end gap-2 shrink-0">
-        <button onclick="closeSubmitConfirmModal()" class="px-4 py-3 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">
-          戻って確認する
-        </button>
-        <button id="btn-confirm-and-send" onclick="submitInspectionData()" class="flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow active:scale-98 transition-all">
-          間違いないので送信する 🚀
+        <button type="button" onclick="closeDiscrepancyModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
         </button>
       </div>
-    </div>
-  </div>
 
-  <!-- 本日の送信履歴モーダル -->
-  <div id="modal-history" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-      <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+      <div class="space-y-3">
         <div>
-          <h3 class="font-bold text-sm flex items-center gap-2"><span>📜</span> 本日の送信履歴</h3>
-          <p id="history-date-label" class="text-[11px] text-slate-400 mt-0.5"></p>
-        </div>
-        <button onclick="closeHistoryModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
-      </div>
-      <div id="history-modal-body" class="p-4 overflow-y-auto flex-1 space-y-3 bg-slate-50"></div>
-      <div class="p-3 bg-white border-t border-slate-200 flex justify-between items-center gap-2">
-        <button onclick="clearTodayHistory()" class="px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold text-xs rounded-xl">本日の履歴クリア</button>
-        <button onclick="closeHistoryModal()" class="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">閉じる</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 取込済みPLデータ一覧モーダル -->
-  <div id="modal-pl-list" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-      <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
-        <h3 class="font-bold text-sm flex items-center gap-2"><span>📂</span> 取込済みPLデータ一覧</h3>
-        <button onclick="closePLListModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
-      </div>
-
-      <div class="px-4 py-2.5 bg-emerald-50 border-b border-emerald-200 text-xs flex items-center justify-around font-bold text-emerald-900">
-        <div>予定総数: <span id="summary-total-plan" class="font-mono text-sm">0</span></div>
-        <div>｜</div>
-        <div>カウント総数(検品済): <span id="summary-total-actual" class="font-mono text-sm text-emerald-700 font-black">0</span></div>
-      </div>
-
-      <div class="p-3 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2 flex-wrap">
-        <div class="flex items-center gap-1 bg-slate-200 p-1 rounded-xl">
-          <button id="filter-all-btn" onclick="setPLFilter('all')" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all">すべて</button>
-          <button id="filter-draft-btn" onclick="setPLFilter('draft')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">作業中</button>
-          <button id="filter-uncounted-btn" onclick="setPLFilter('uncounted')" class="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all">未検品</button>
-        </div>
-        <div class="flex items-center gap-1.5">
-          <button onclick="refreshPLDataFromGas(true)" class="px-2.5 py-1.5 bg-sky-600 text-white text-xs font-bold rounded-xl shadow active:scale-95">⟳ 更新</button>
-          <button onclick="purgeAllPLData()" class="px-2.5 py-1.5 bg-rose-600 text-white text-xs font-bold rounded-xl shadow active:scale-95">🗑️ 全削除</button>
-        </div>
-      </div>
-      <div id="pl-list-modal-body" class="p-4 overflow-y-auto flex-1 space-y-2.5"></div>
-      <div class="p-3 bg-white border-t border-slate-200 flex justify-end">
-        <button onclick="closePLListModal()" class="px-5 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">閉じる</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 差異理由選択モーダル -->
-  <div id="modal-discrepancy" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
-      <div class="p-4 bg-amber-600 text-white flex items-center justify-between">
-        <h3 class="font-bold text-sm">⚠️ 差異理由の選択</h3>
-        <button onclick="cancelDiscrepancyFlow()" class="text-amber-200 hover:text-white text-lg font-bold px-2">✕</button>
-      </div>
-      <div class="p-4 overflow-y-auto space-y-4 flex-1">
-        <div>
-          <label class="text-xs font-bold text-slate-700 block mb-1">差異理由（3択）:</label>
-          <select id="disc-reason-select" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-bold bg-white text-slate-800">
-            <option value="過不足">過不足 (通常の超過・不足)</option>
-            <option value="商品違い">商品違い (先に商品検索→数量入力)</option>
-            <option value="登録なし商品">登録なし商品 (自由入力)</option>
+          <label class="block text-xs font-black text-slate-700 mb-1">差異区分</label>
+          <select id="disc-reason-select" onchange="onDiscrepancyReasonChange()" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold bg-white focus:outline-none focus:border-emerald-500">
+            <option value="商品違い">商品違い</option>
+            <option value="過不足">過不足</option>
+            <option value="破損・汚れ">破損・汚れ</option>
+            <option value="登録なし商品">登録なし商品</option>
+            <option value="その他">その他</option>
           </select>
         </div>
 
-        <div id="disc-mixed-guide" class="hidden p-3 bg-sky-50 border border-sky-200 rounded-xl text-xs text-sky-900 font-bold">
-          🔍 「商品違い」が選択されています。「次へすすむ」を押すと先に商品検索画面が開きます。商品を選択したあとに数量を入力してください。
+        <div id="disc-unregistered-wrap" class="hidden">
+          <label class="block text-xs font-black text-slate-700 mb-1">登録なし商品名・内容</label>
+          <input type="text" id="disc-unregistered-input" placeholder="例: 赤色ポーチ 未登録品" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:border-emerald-500" />
         </div>
 
-        <div id="disc-non-mixed-fields" class="space-y-4">
-          <div id="disc-unregistered-container" class="hidden">
-            <label class="text-xs font-bold text-slate-700 block mb-1">登録なし商品名・内容 (自由入力):</label>
-            <input type="text" id="disc-unregistered-input" placeholder="例: 未登録の別カラー・商品など" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white text-slate-800">
-          </div>
-          <div>
-            <label class="text-xs font-bold text-slate-700 block mb-1">追加・差異カウント数量:</label>
-            <input type="number" id="disc-qty-input" min="1" class="w-full px-3 py-2 border border-slate-300 rounded-xl font-mono text-sm font-bold bg-white text-slate-800" value="1">
-          </div>
-          <div>
-            <label class="text-xs font-bold text-slate-700 block mb-1">備考メモ:</label>
-            <input type="text" id="disc-note-input" placeholder="例: カートン破損あり など" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white text-slate-800">
-          </div>
+        <div id="disc-qty-wrap">
+          <label class="block text-xs font-black text-slate-700 mb-1">差異・該当数量（点）</label>
+          <input type="number" id="disc-qty-input" min="1" value="1" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-black tabular-nums focus:outline-none focus:border-emerald-500" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-black text-slate-700 mb-1">備考・メモ（任意）</label>
+          <input type="text" id="disc-note-input" placeholder="例: 外箱潰れあり、別カラー混入など" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:border-emerald-500" />
         </div>
       </div>
-      <div class="p-3 bg-white border-t border-slate-200 flex justify-end gap-2">
-        <button onclick="cancelDiscrepancyFlow()" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">キャンセル</button>
-        <button onclick="proceedFromDiscrepancy()" class="px-5 py-2 bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs rounded-xl shadow">次へすすむ ➔</button>
+
+      <div class="flex items-center gap-2 pt-2">
+        <button type="button" onclick="closeDiscrepancyModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700 transition">
+          キャンセル
+        </button>
+        <button type="button" onclick="proceedFromDiscrepancy()" class="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white shadow-2xs transition">
+          次へすすむ ➔
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- 商品検索モーダル -->
-  <div id="modal-item-search" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-lg rounded-3xl shadow-2xl flex flex-col max-h-[85vh] overflow-hidden">
-      <div class="p-4 bg-slate-900 text-white flex items-center justify-between">
+  <!-- モーダル2: 商品検索（商品違い用） -->
+  <div id="modal-item-search" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[85vh] flex flex-col p-5 space-y-3 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
         <div>
-          <h3 class="font-bold text-sm flex items-center gap-2"><span>🔍</span> ① 混入・別商品の検索と選択</h3>
-          <p class="text-[11px] text-slate-300 mt-0.5">先に商品を選択してから数量を入力します（最大15件表示）</p>
+          <h3 class="text-base font-black text-slate-900">商品違い：対象商品の検索</h3>
+          <p class="text-xs text-slate-500 font-bold">商品コード・日本品名・メキシコ表記・カラー・サイズで検索</p>
         </div>
-        <button onclick="cancelDiscrepancyFlow()" class="text-slate-400 hover:text-white text-lg font-bold px-2">✕</button>
+        <button type="button" onclick="closeItemSearchModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
       </div>
-      <div class="p-3 bg-slate-50 border-b border-slate-200 space-y-2">
-        <input type="text" id="search-keyword-input" oninput="filterMasterList(this.value)" placeholder="例: ROMBO BLK （スペース区切りでAND検索）" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white font-medium">
+
+      <div class="shrink-0">
+        <input type="text" id="search-keyword-input" oninput="filterMasterList(this.value)" placeholder="キーワードを入力（例: 8901 / ネコ / RED）" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:outline-none focus:border-emerald-500" />
       </div>
-      <div id="item-search-results" class="p-3 overflow-y-auto flex-1 space-y-2"></div>
-      <div class="p-3 bg-white border-t border-slate-200 flex justify-end">
-        <button onclick="cancelDiscrepancyFlow()" class="px-4 py-2 bg-slate-200 text-slate-800 font-bold text-xs rounded-xl">キャンセル</button>
+
+      <div id="item-search-results" class="flex-1 overflow-y-auto space-y-2 pr-1"></div>
+
+      <div class="pt-2 border-t border-slate-100 shrink-0 flex justify-end">
+        <button type="button" onclick="closeItemSearchModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+          閉じる
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- 商品違い・数量入力モーダル -->
-  <div id="modal-mixed-qty" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-md rounded-3xl shadow-2xl flex flex-col max-h-[90vh] overflow-hidden">
-      <div class="p-4 bg-emerald-700 text-white flex items-center justify-between">
-        <div>
-          <h3 class="font-bold text-sm">🔢 ② 選択した商品の数量入力</h3>
-          <p class="text-[11px] text-emerald-100 mt-0.5">選択済み商品のカラー・サイズを確認して数量を入力</p>
-        </div>
-        <button onclick="cancelDiscrepancyFlow()" class="text-emerald-200 hover:text-white text-lg font-bold px-2">✕</button>
+  <!-- モーダル3: 送信確認 -->
+  <div id="modal-submit-confirm" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-black text-slate-900">検品データの送信確認</h3>
+        <button type="button" onclick="closeSubmitConfirmModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
       </div>
 
-      <div class="p-4 overflow-y-auto space-y-4 flex-1">
-        <div id="mixed-selected-item-card" class="p-3 bg-emerald-50 border border-emerald-300 rounded-2xl space-y-1"></div>
+      <div id="submit-confirm-summary" class="space-y-2 text-xs font-bold text-slate-700 bg-slate-50 p-3.5 rounded-2xl border border-slate-200"></div>
 
-        <div>
-          <label class="text-xs font-bold text-slate-700 block mb-1">混入・別商品のカウント数量:</label>
-          <input type="number" id="mixed-qty-input" min="1" value="1" class="w-full px-3 py-2.5 border-2 border-emerald-500 rounded-xl font-mono text-lg font-black bg-white text-slate-900">
-        </div>
-
-        <div>
-          <label class="text-xs font-bold text-slate-700 block mb-1">備考メモ:</label>
-          <input type="text" id="mixed-note-input" placeholder="例: 別PLの商品が混入 など" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs bg-white text-slate-800">
-        </div>
-      </div>
-
-      <div class="p-3 bg-white border-t border-slate-200 flex justify-end gap-2">
-        <button onclick="reopenItemSearchFromMixedQty()" class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl">商品を再選択</button>
-        <button onclick="cancelDiscrepancyFlow()" class="px-3 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold text-xs rounded-xl">キャンセル</button>
-        <button onclick="confirmMixedItemDiscrepancy()" class="px-5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs rounded-xl shadow">確定して反映 ✓</button>
+      <div class="flex items-center gap-2 pt-2">
+        <button type="button" onclick="closeSubmitConfirmModal()" class="flex-1 py-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700 transition">
+          戻って修正
+        </button>
+        <button type="button" id="btn-confirm-submit" data-submit-btn="true" onclick="submitInspectionData()" class="flex-1 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-black text-white shadow-2xs transition">
+          送信を確定する
+        </button>
       </div>
     </div>
   </div>
 
-  <!-- 設定モーダル -->
-  <div id="modal-settings" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 hidden">
-    <div class="bg-white w-full max-w-sm rounded-3xl shadow-2xl p-5 space-y-4">
-      <div class="flex items-center justify-between">
-        <h3 class="font-black text-sm text-slate-900">⚙️ アプリ設定</h3>
-        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-slate-700 font-bold">✕</button>
+  <!-- モーダル4: 設定（GAS URL） -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-black text-slate-900">システム設定</h3>
+        <button type="button" onclick="closeSettingsModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
       </div>
-      <div>
-        <label class="text-xs font-bold text-slate-700 block mb-1">GAS Web App URL:</label>
-        <input type="text" id="settings-gas-url" class="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono" placeholder="https://script.google.com/macros/s/.../exec">
+
+      <div class="space-y-2">
+        <label class="block text-xs font-black text-slate-700">Google Apps Script Webアプリ URL</label>
+        <input type="url" id="setting-gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:border-emerald-500" />
       </div>
-      <button onclick="saveSettings()" class="w-full py-3 bg-slate-900 text-white font-bold text-xs rounded-xl shadow">設定を保存</button>
+
+      <div class="flex items-center gap-2 pt-2">
+        <button type="button" onclick="closeSettingsModal()" class="flex-1 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-black text-slate-700">
+          キャンセル
+        </button>
+        <button type="button" onclick="saveSettingsFromModal()" class="flex-1 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-xs font-black text-white">
+          保存して連携
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- モーダル5: 送信履歴 -->
+  <div id="modal-history" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full max-h-[80vh] flex flex-col p-5 space-y-3 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3 shrink-0">
+        <h3 class="text-base font-black text-slate-900">本日の送信履歴</h3>
+        <button type="button" onclick="closeHistoryModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div id="history-list-container" class="flex-1 overflow-y-auto space-y-2 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- モーダル6: 取込（PL一括削除・差異シート更新） -->
+  <div id="modal-import" class="hidden fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-5 space-y-4 shadow-xl">
+      <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+        <h3 class="text-base font-black text-slate-900">データ管理・シート更新</h3>
+        <button type="button" onclick="closeImportModal()" class="p-1.5 rounded-xl hover:bg-slate-100 text-slate-500">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="space-y-2.5 text-xs">
+        <button type="button" onclick="triggerUpdateDiffSheetFromModal()" class="w-full py-3 px-4 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-left flex items-center justify-between">
+          <span>仕入れカウント差異確認シートを更新</span>
+          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+        </button>
+        <button type="button" onclick="triggerPurgePLFromModal()" class="w-full py-3 px-4 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-black text-left flex items-center justify-between">
+          <span>PL取込シートのデータを削除</span>
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 送信中オーバーレイ -->
+  <div id="submit-loading-overlay" class="hidden fixed inset-0 z-60 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl px-6 py-4 shadow-lg flex items-center gap-3 text-sm font-black text-slate-800">
+      <i data-lucide="loader-2" class="w-5 h-5 text-emerald-600 animate-spin"></i>
+      <span>スプレッドシートへ送信中...</span>
     </div>
   </div>
 
   <script>
-    let state = {
-      gasUrl: localStorage.getItem('gas_url') || '',
-      currentView: 'view-pl-entry',
-      plKeypadVal: '',
-      activePlNo: null,
-      isReeditingCompletedPl: false,
-      plList: [],
+    const STORAGE_KEYS = {
+      GAS_URL: 'purchase_count_gas_url_v1',
+      MASTER_CACHE: 'purchase_count_master_cache_v1',
+      INSPECTOR_NAME: 'purchase_count_inspector_name_v1',
+      HISTORY_PREFIX: 'purchase_count_history_',
+      UNWORKED_PREFIX: 'purchase_count_unworked_',
+      DRAFT_PREFIX: 'purchase_count_draft_'
+    };
+
+    const state = {
+      gasUrl: localStorage.getItem(STORAGE_KEYS.GAS_URL) || '',
       masterList: [],
+      plList: [],
+      keypadValue: '',
+      activePlNo: '',
       currentPlItems: [],
       inspectionResults: {},
-      activeDiscIndex: null,
+      confirmedMap: {},
+      activeDiscItemIndex: null,
       tempDiscData: null,
-      plFilterMode: 'all',
+      isReeditingCompletedPl: false,
       isSubmitting: false
     };
 
-    function toNum(val) {
-      if (typeof val === 'string') {
-        const normalized = val.replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0));
-        const n = Number(normalized);
-        return Number.isFinite(n) ? n : 0;
-      }
-      const n = Number(val);
+    function getTodayKey() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return `${y}-${m}-${d}`;
+    }
+
+    function toNum(v) {
+      const n = Number(v);
       return Number.isFinite(n) ? n : 0;
     }
 
@@ -408,1069 +426,624 @@
         .replace(/\n/g, ' ');
     }
 
+    function getItemName(m) {
+      return String(m?.jpDesign || m?.mexDesign || m?.itemName || m?.itemCode || '名称不明').trim();
+    }
+
+    function getItemColor(m) {
+      return String(m?.jpColor || m?.mexColor || m?.color || '-').trim();
+    }
+
+    function getItemSize(m) {
+      return String(m?.jpSize || m?.mexSize || m?.size || '-').trim();
+    }
+
     async function parseJsonSafely(res) {
       const text = await res.text();
       try {
         return JSON.parse(text);
       } catch (e) {
-        throw new Error('サーバーから想定外の応答が返りました: ' + text.slice(0, 120));
+        throw new Error('サーバー応答のJSON解析に失敗しました: ' + text.slice(0, 120));
       }
     }
 
-    function getTodayDateKey() {
-      const now = new Date();
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, '0');
-      const d = String(now.getDate()).padStart(2, '0');
-      return `${y}-${m}-${d}`;
+    function setSubmitButtonBusy(busy) {
+      const btn = document.getElementById('btn-confirm-submit');
+      if (btn) {
+        if (busy && !btn.dataset.originalText) {
+          btn.dataset.originalText = btn.textContent || '送信を確定する';
+        }
+        btn.disabled = Boolean(busy);
+        btn.textContent = busy ? '送信中...' : (btn.dataset.originalText || '送信を確定する');
+        btn.classList.toggle('opacity-50', Boolean(busy));
+        btn.classList.toggle('cursor-not-allowed', Boolean(busy));
+      }
+      const overlay = document.getElementById('submit-loading-overlay');
+      if (overlay) {
+        overlay.classList.toggle('hidden', !busy);
+      }
     }
 
-    function isPlAlreadySentToday(plNo) {
-      const targetInList = (state.plList || []).find(p => String(p.plNo) === String(plNo));
-      if (targetInList && targetInList.isCompleted) return true;
-      const historyList = loadTodayHistory();
-      return historyList.some(h => String(h.plNo) === String(plNo));
-    }
+    function resetSubmittingState() {
+      state.isSubmitting = false;
+      try {
+        setSubmitButtonBusy(false);
+      } catch (e) {}
 
-    function getItemName(item) {
-      return item?.jpDesign || item?.mexDesign || item?.itemName || '-';
-    }
-
-    function getItemColor(item) {
-      return item?.jpColor || item?.mexColor || item?.color || '-';
-    }
-
-    function getItemSize(item) {
-      return item?.jpSize || item?.mexSize || item?.size || '-';
-    }
-
-    function isCardConfirmed(res) {
-      return Boolean(res && res.tappedName && res.tappedColor && res.tappedSize && res.tappedPlan);
-    }
-
-    function getUnconfirmedIndices() {
-      const indices = [];
-      (state.currentPlItems || []).forEach((_, idx) => {
-        if (!isCardConfirmed(state.inspectionResults[idx])) {
-          indices.push(idx);
+      const candidateSelectors = [
+        '#btn-confirm-submit',
+        '#btn-submit-inspection',
+        '[data-submit-btn="true"]',
+        '.submit-inspection-btn'
+      ];
+      document.querySelectorAll(candidateSelectors.join(',')).forEach(btn => {
+        btn.disabled = false;
+        btn.classList.remove('opacity-50', 'cursor-not-allowed', 'pointer-events-none');
+        if (btn.dataset.originalText) {
+          btn.textContent = btn.dataset.originalText;
+        } else if (/送信中/.test(btn.textContent || '')) {
+          btn.textContent = '送信を確定する';
         }
       });
-      return indices;
+
+      const loadingOverlay = document.getElementById('submit-loading-overlay');
+      if (loadingOverlay) {
+        loadingOverlay.classList.add('hidden');
+      }
     }
 
-    function getConfirmedIndices() {
-      const indices = [];
-      (state.currentPlItems || []).forEach((_, idx) => {
-        if (isCardConfirmed(state.inspectionResults[idx])) {
-          indices.push(idx);
-        }
+    function switchView(viewId) {
+      ['view-pl-entry', 'view-pl-list', 'view-inspection'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle('hidden', id !== viewId);
       });
-      return indices;
-    }
-
-    function buildUnworkedItemSnapshot(item, idx, res) {
-      return {
-        plLineIndex: toNum(item.plLineIndex ?? idx),
-        sourceIndex: idx,
-        itemCode: item.itemCode || '',
-        plNo: item.plNo || state.activePlNo || '',
-        mexItem: item.mexItem || '',
-        mexDesign: item.mexDesign || '',
-        mexColor: item.mexColor || '',
-        mexSize: item.mexSize || '',
-        palletNo: item.palletNo || '',
-        cartonNo: item.cartonNo || '',
-        jpDesign: item.jpDesign || '',
-        jpColor: item.jpColor || '',
-        jpSize: item.jpSize || '',
-        planQty: toNum(item.planQty),
-        draftResult: res ? {
-          actualQty: toNum(res.actualQty),
-          hasException: Boolean(res.hasException),
-          discrepancies: Array.isArray(res.discrepancies) ? res.discrepancies : [],
-          tappedName: Boolean(res.tappedName),
-          tappedColor: Boolean(res.tappedColor),
-          tappedSize: Boolean(res.tappedSize),
-          tappedPlan: Boolean(res.tappedPlan)
-        } : null
-      };
-    }
-
-    // --- PL番号ごとの「未作業品目リスト（途中送信後の未タップ品目）」管理 ---
-    function loadUnworkedMap() {
-      const todayKey = getTodayDateKey();
-      const savedDate = localStorage.getItem('inspection_unworked_date');
-      if (savedDate !== todayKey) {
-        try {
-          localStorage.setItem('inspection_unworked_date', todayKey);
-          localStorage.setItem('inspection_unworked_map', JSON.stringify({}));
-        } catch (e) {}
-        return {};
+      if (viewId === 'view-pl-list') {
+        renderPLListView();
       }
-      try {
-        return JSON.parse(localStorage.getItem('inspection_unworked_map') || '{}');
-      } catch (e) {
-        return {};
+      lucide.createIcons();
+    }
+
+    function updateKeypadDisplay() {
+      const display = document.getElementById('pl-keypad-display');
+      if (!display) return;
+      if (!state.keypadValue) {
+        display.innerHTML = '<span class="text-slate-400 text-lg font-bold tracking-normal">PL番号を入力</span>';
+      } else {
+        display.textContent = state.keypadValue;
       }
     }
 
-    function saveUnworkedItemsForPl(plNo, unworkedItems) {
-      if (!plNo) return;
-      try {
-        const map = loadUnworkedMap();
-        if (Array.isArray(unworkedItems) && unworkedItems.length > 0) {
-          map[String(plNo)] = {
-            updatedAt: Date.now(),
-            items: unworkedItems
-          };
-        } else {
-          delete map[String(plNo)];
-        }
-        localStorage.setItem('inspection_unworked_date', getTodayDateKey());
-        localStorage.setItem('inspection_unworked_map', JSON.stringify(map));
-      } catch (e) {}
-      renderUnworkedItemsBar();
+    function appendKeypadDigit(digit) {
+      if (state.keypadValue.length >= 12) return;
+      state.keypadValue += String(digit);
+      updateKeypadDisplay();
     }
 
-    function getUnworkedItemsForPl(plNo) {
-      const map = loadUnworkedMap();
-      const entry = map[String(plNo)];
-      return (entry && Array.isArray(entry.items)) ? entry.items : [];
+    function backspaceKeypadInput() {
+      state.keypadValue = state.keypadValue.slice(0, -1);
+      updateKeypadDisplay();
     }
 
-    function renderUnworkedItemsBar() {
-      const bar = document.getElementById('unworked-items-bar');
-      const countEl = document.getElementById('unworked-pl-count');
-      const listEl = document.getElementById('unworked-items-list');
-      if (!bar || !countEl || !listEl) return;
+    function clearKeypadInput() {
+      state.keypadValue = '';
+      updateKeypadDisplay();
+    }
 
-      const map = loadUnworkedMap();
-      const entries = Object.entries(map)
-        .filter(([, entry]) => entry && Array.isArray(entry.items) && entry.items.length > 0)
-        .sort((a, b) => toNum(b[1]?.updatedAt) - toNum(a[1]?.updatedAt));
-
-      if (entries.length === 0) {
-        bar.classList.add('hidden');
-        listEl.innerHTML = '';
+    async function startInspectionFromKeypad() {
+      const plNo = String(state.keypadValue || '').trim();
+      if (!plNo) {
+        alert('PL番号を入力してください。');
         return;
       }
-
-      bar.classList.remove('hidden');
-      countEl.innerText = `${entries.length} PL`;
-
-      listEl.innerHTML = entries.map(([plNo, entry]) => {
-        const items = entry.items || [];
-        const previewLines = items.map(it =>
-          `<div class="text-[11px] text-amber-950 flex justify-between gap-2">
-            <span class="truncate font-bold">・行${toNum(it.plLineIndex) + 1}: ${escapeHtml(getItemName(it))} (${escapeHtml(getItemColor(it))} / ${escapeHtml(getItemSize(it))})</span>
-            <span class="font-mono shrink-0 text-amber-800">予定:${toNum(it.planQty)}</span>
-          </div>`
-        ).join('');
-
-        return `
-          <div class="bg-white border border-amber-300 rounded-xl p-2 shadow-sm space-y-1">
-            <div class="flex items-center justify-between gap-2">
-              <div class="flex items-center gap-1.5">
-                <span class="font-mono font-black text-xs text-slate-900">PL:${escapeHtml(plNo)}</span>
-                <span class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-mono font-black text-[10px]">未作業 ${items.length}品目</span>
-              </div>
-              <button onclick="resumeUnworkedPl('${escapeAttr(plNo)}')" class="px-2.5 py-1 bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-black rounded-lg shadow active:scale-95">
-                未作業を追加検品 ➔
-              </button>
-            </div>
-            <div class="space-y-0.5 border-t border-amber-100 pt-1">${previewLines}</div>
-          </div>
-        `;
-      }).join('');
+      await openPLInspection(plNo);
     }
 
-    function hasMeaningfulDraftData(draftEntry) {
-      if (!draftEntry || !draftEntry.results) return false;
-      return Object.values(draftEntry.results).some(res =>
-        res && (res.tappedName || res.tappedColor || res.tappedSize || res.tappedPlan || res.hasException || (res.discrepancies && res.discrepancies.length > 0))
-      );
+    function getHistoryStorageKey() {
+      return `${STORAGE_KEYS.HISTORY_PREFIX}${getTodayKey()}`;
     }
 
-    function hasDraftForPl(plNo) {
-      const drafts = loadDraftMap();
-      return hasMeaningfulDraftData(drafts[String(plNo)]);
-    }
-
-    function formatDiscrepancyDetail(d) {
-      let txt = `${escapeHtml(d.reason)}: ${toNum(d.qty)}点`;
-      if (d.targetItemCode || d.targetItemName || d.targetColor || d.targetSize) {
-        txt += ` [別商品: ${escapeHtml(d.targetItemCode || '-')} / ${escapeHtml(d.targetItemName || '-')} / カラー:${escapeHtml(d.targetColor || '-')} / サイズ:${escapeHtml(d.targetSize || '-')}]`;
-      }
-      if (d.unregName) {
-        txt += ` [登録なし: ${escapeHtml(d.unregName)}]`;
-      }
-      if (d.note) {
-        txt += ` (備考: ${escapeHtml(d.note)})`;
-      }
-      return txt;
-    }
-
-    // --- 検品途中ドラフト保持（当日限定・PL別） ---
-    function loadDraftMap() {
-      const todayKey = getTodayDateKey();
-      const savedDate = localStorage.getItem('inspection_draft_date');
-      if (savedDate !== todayKey) {
-        try {
-          localStorage.setItem('inspection_draft_date', todayKey);
-          localStorage.setItem('inspection_drafts', JSON.stringify({}));
-        } catch (e) {}
-        return {};
-      }
+    function getTodayHistory() {
       try {
-        return JSON.parse(localStorage.getItem('inspection_drafts') || '{}');
-      } catch (e) {
-        return {};
-      }
-    }
-
-    function saveCurrentDraft() {
-      if (!state.activePlNo || !state.currentPlItems.length) return;
-      try {
-        const drafts = loadDraftMap();
-        const confirmedCount = state.currentPlItems.filter((_, idx) => isCardConfirmed(state.inspectionResults[idx])).length;
-        drafts[String(state.activePlNo)] = {
-          savedAt: Date.now(),
-          itemCount: state.currentPlItems.length,
-          confirmedCount: confirmedCount,
-          results: state.inspectionResults
-        };
-        localStorage.setItem('inspection_draft_date', getTodayDateKey());
-        localStorage.setItem('inspection_drafts', JSON.stringify(drafts));
-      } catch (e) {}
-      renderActiveDraftsBar();
-    }
-
-    function clearDraftForPl(plNo) {
-      if (!plNo) return;
-      try {
-        const drafts = loadDraftMap();
-        delete drafts[String(plNo)];
-        localStorage.setItem('inspection_draft_date', getTodayDateKey());
-        localStorage.setItem('inspection_drafts', JSON.stringify(drafts));
-      } catch (e) {}
-      renderActiveDraftsBar();
-    }
-
-    function hasUnsavedProgress() {
-      return Object.values(state.inspectionResults || {}).some(res =>
-        res && (res.tappedName || res.tappedColor || res.tappedSize || res.tappedPlan || res.hasException || (res.discrepancies && res.discrepancies.length > 0))
-      );
-    }
-
-    function renderActiveDraftsBar() {
-      const bar = document.getElementById('active-drafts-bar');
-      const countEl = document.getElementById('active-drafts-count');
-      const chipsEl = document.getElementById('active-drafts-chips');
-      if (!bar || !countEl || !chipsEl) return;
-
-      const drafts = loadDraftMap();
-      const entries = Object.entries(drafts)
-        .filter(([, d]) => hasMeaningfulDraftData(d))
-        .sort((a, b) => toNum(b[1]?.savedAt) - toNum(a[1]?.savedAt));
-
-      if (entries.length === 0) {
-        bar.classList.add('hidden');
-        chipsEl.innerHTML = '';
-        return;
-      }
-
-      bar.classList.remove('hidden');
-      countEl.innerText = `${entries.length}件`;
-      chipsEl.innerHTML = entries.map(([plNo, d]) => {
-        const total = toNum(d.itemCount);
-        const done = toNum(d.confirmedCount);
-        const progText = total > 0 ? `${done}/${total}品目済` : '途中保存';
-        return `
-          <button onclick="selectPlNo('${escapeAttr(plNo)}')" class="px-3 py-1.5 bg-white hover:bg-indigo-100/60 border border-indigo-300 rounded-xl shadow-sm shrink-0 flex items-center gap-2 active:scale-95 transition-all">
-            <span class="font-mono font-black text-xs text-indigo-950">PL:${escapeHtml(plNo)}</span>
-            <span class="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-800 font-mono font-bold text-[10px]">${escapeHtml(progText)}</span>
-          </button>
-        `;
-      }).join('');
-    }
-
-    // --- 送信履歴管理ロジック（当日限定） ---
-    function loadTodayHistory() {
-      const todayKey = getTodayDateKey();
-      const savedDate = localStorage.getItem('inspection_history_date');
-      if (savedDate !== todayKey) {
-        try {
-          localStorage.setItem('inspection_history_date', todayKey);
-          localStorage.setItem('inspection_history_list', JSON.stringify([]));
-        } catch (e) {}
-        return [];
-      }
-      try {
-        return JSON.parse(localStorage.getItem('inspection_history_list') || '[]');
+        const raw = localStorage.getItem(getHistoryStorageKey());
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
       } catch (e) {
         return [];
       }
     }
 
     function saveInspectionHistory(payload) {
-      const list = loadTodayHistory();
-      const now = new Date();
-      const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:${String(now.getSeconds()).padStart(2, '0')}`;
-
-      let totalActual = 0;
-      let hasAnyDiff = false;
-      (payload.items || []).forEach(item => {
-        let extra = 0;
-        if (item.discrepancies && item.discrepancies.length > 0) {
-          item.discrepancies.forEach(d => { extra += toNum(d.qty); });
-        }
-        totalActual += toNum(item.actualQty) + extra;
-        if (item.hasException || toNum(item.actualQty) !== toNum(item.planQty)) {
-          hasAnyDiff = true;
-        }
-      });
-
-      list.unshift({
-        time: timeStr,
-        plNo: payload.plNo,
-        inspectorName: payload.inspectorName,
-        itemCount: (payload.items || []).length,
-        totalActual: totalActual,
-        hasAnyDiff: hasAnyDiff,
-        items: payload.items || []
-      });
-
       try {
-        localStorage.setItem('inspection_history_date', getTodayDateKey());
-        localStorage.setItem('inspection_history_list', JSON.stringify(list));
+        const list = getTodayHistory();
+        const totalPlan = (payload.items || []).reduce((s, x) => s + toNum(x.planQty), 0);
+        const totalActual = (payload.items || []).reduce((s, x) => s + toNum(x.actualQty), 0);
+        list.unshift({
+          time: new Date().toLocaleTimeString('ja-JP', { hour: '2-digit', minute: '2-digit', second: '2-digit' }),
+          plNo: payload.plNo,
+          inspectorName: payload.inspectorName,
+          itemCount: (payload.items || []).length,
+          totalPlan: totalPlan,
+          totalActual: totalActual,
+          isPartialSubmit: Boolean(payload.isPartialSubmit)
+        });
+        localStorage.setItem(getHistoryStorageKey(), JSON.stringify(list.slice(0, 100)));
+        updateHeaderHistoryCount();
       } catch (e) {}
-      updateHistoryBadge();
     }
 
-    function updateHistoryBadge() {
-      const list = loadTodayHistory();
-      const badge = document.getElementById('header-history-badge');
-      if (badge) badge.innerText = list.length;
+    function isPlAlreadySentToday(plNo) {
+      return getTodayHistory().some(h => String(h.plNo) === String(plNo));
     }
 
-    function openHistoryModal() {
-      const list = loadTodayHistory();
-      document.getElementById('history-date-label').innerText = `対象日: ${getTodayDateKey()}（全 ${list.length} 件送信済み）`;
-      const body = document.getElementById('history-modal-body');
-
-      if (list.length === 0) {
-        body.innerHTML = '<div class="text-center py-10 text-xs text-slate-400 bg-white rounded-2xl border border-slate-200">本日の送信履歴はまだありません</div>';
-      } else {
-        body.innerHTML = list.map(entry => {
-          const statusBadge = entry.hasAnyDiff
-            ? '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-[11px]">⚠️ 差異あり</span>'
-            : '<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-[11px]">✓ 一致</span>';
-
-          const itemsHtml = (entry.items || []).map(it => {
-            const diffInfo = (it.discrepancies || []).map(d =>
-              `<div class="text-[11px] text-amber-700 font-bold mt-0.5">└ ${formatDiscrepancyDetail(d)}</div>`
-            ).join('');
-            return `
-              <div class="pt-1.5 border-t border-slate-100 text-xs">
-                <div class="flex justify-between font-bold text-slate-800 gap-2">
-                  <span class="truncate">${escapeHtml(getItemName(it))} (${escapeHtml(getItemColor(it))} / ${escapeHtml(getItemSize(it))})</span>
-                  <span class="font-mono shrink-0">予定:${toNum(it.planQty)} → 実数:${toNum(it.actualQty)}</span>
-                </div>
-                ${diffInfo}
-              </div>
-            `;
-          }).join('');
-
-          return `
-            <div class="bg-white border border-slate-200 rounded-2xl p-3.5 shadow-sm space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2">
-                  <span class="px-2 py-0.5 bg-slate-800 text-white font-mono text-xs font-bold rounded-lg">${escapeHtml(entry.time)}</span>
-                  <span class="font-mono font-black text-base text-slate-900">PL: ${escapeHtml(entry.plNo)}</span>
-                </div>
-                <div class="flex items-center gap-1.5">
-                  ${statusBadge}
-                  <button onclick="openPlFromHistory('${escapeAttr(entry.plNo)}')" class="px-2.5 py-1 bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-bold rounded-xl shadow active:scale-95">このPLを開く</button>
-                </div>
-              </div>
-              <div class="text-xs text-slate-600 flex justify-between">
-                <span>担当: <strong>${escapeHtml(entry.inspectorName)}</strong></span>
-                <span>${toNum(entry.itemCount)}品目 / 合計カウント: <strong class="text-emerald-700 font-mono">${toNum(entry.totalActual)}点</strong></span>
-              </div>
-              <div class="space-y-1.5 pt-1">${itemsHtml}</div>
-            </div>
-          `;
-        }).join('');
+    function updateHeaderHistoryCount() {
+      const badge = document.getElementById('header-history-count');
+      if (badge) {
+        badge.textContent = String(getTodayHistory().length);
       }
-
-      document.getElementById('modal-history').classList.remove('hidden');
     }
 
-    function openPlFromHistory(plNo) {
-      closeHistoryModal();
-      selectPlNo(plNo);
+    function getUnworkedStorageKey(plNo) {
+      return `${STORAGE_KEYS.UNWORKED_PREFIX}${getTodayKey()}_${String(plNo)}`;
     }
 
-    function closeHistoryModal() {
-      document.getElementById('modal-history').classList.add('hidden');
-    }
-
-    function clearTodayHistory() {
-      if (!confirm('本日の送信履歴をこの端末から削除しますか？')) return;
+    function getUnworkedItemsForPl(plNo) {
       try {
-        localStorage.setItem('inspection_history_date', getTodayDateKey());
-        localStorage.setItem('inspection_history_list', JSON.stringify([]));
-      } catch (e) {}
-      updateHistoryBadge();
-      openHistoryModal();
+        const raw = localStorage.getItem(getUnworkedStorageKey(plNo));
+        const arr = raw ? JSON.parse(raw) : [];
+        return Array.isArray(arr) ? arr : [];
+      } catch (e) {
+        return [];
+      }
     }
 
-    function updateDiscrepancyFormVisibility() {
-      const reason = document.getElementById('disc-reason-select').value;
-      const mixedGuide = document.getElementById('disc-mixed-guide');
-      const nonMixedFields = document.getElementById('disc-non-mixed-fields');
-      const unregContainer = document.getElementById('disc-unregistered-container');
-
-      if (reason === '商品違い') {
-        mixedGuide.classList.remove('hidden');
-        nonMixedFields.classList.add('hidden');
-        unregContainer.classList.add('hidden');
-      } else {
-        mixedGuide.classList.add('hidden');
-        nonMixedFields.classList.remove('hidden');
-        if (reason === '登録なし商品') {
-          unregContainer.classList.remove('hidden');
+    function saveUnworkedItemsForPl(plNo, snapshots) {
+      try {
+        const key = getUnworkedStorageKey(plNo);
+        if (!snapshots || snapshots.length === 0) {
+          localStorage.removeItem(key);
         } else {
-          unregContainer.classList.add('hidden');
+          localStorage.setItem(key, JSON.stringify(snapshots));
         }
-      }
-    }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      updateHistoryBadge();
-      loadDraftMap();
-      loadUnworkedMap();
-      renderUnworkedItemsBar();
-      renderActiveDraftsBar();
-      document.getElementById('settings-gas-url').value = state.gasUrl;
-      if (state.gasUrl) {
-        fetchMasterFromGas(true);
-      } else {
-        openSettingsModal();
-      }
-
-      document.getElementById('disc-reason-select').addEventListener('change', updateDiscrepancyFormVisibility);
-    });
-
-    function switchView(viewId) {
-      ['view-pl-entry', 'view-inspecting', 'view-confirm'].forEach(id => {
-        document.getElementById(id).classList.add('hidden');
-      });
-      document.getElementById(viewId).classList.remove('hidden');
-      state.currentView = viewId;
-      if (viewId === 'view-pl-entry') {
-        renderUnworkedItemsBar();
-        renderActiveDraftsBar();
-        renderPLDashboardScroll();
-      }
-    }
-
-    function openSettingsModal() { document.getElementById('modal-settings').classList.remove('hidden'); }
-    function closeSettingsModal() { document.getElementById('modal-settings').classList.add('hidden'); }
-    function saveSettings() {
-      state.gasUrl = document.getElementById('settings-gas-url').value.trim();
-      try {
-        localStorage.setItem('gas_url', state.gasUrl);
       } catch (e) {}
-      closeSettingsModal();
-      fetchMasterFromGas(true);
     }
 
-    function openPLListModal() {
-      document.getElementById('modal-pl-list').classList.remove('hidden');
-      renderPLModalList();
+    function buildUnworkedItemSnapshot(item, idx, res) {
+      return {
+        plLineIndex: toNum(item?.plLineIndex ?? idx),
+        itemCode: item?.itemCode || '',
+        mexDesign: item?.mexDesign || '',
+        mexColor: item?.mexColor || '',
+        mexSize: item?.mexSize || '',
+        jpDesign: item?.jpDesign || '',
+        jpColor: item?.jpColor || '',
+        jpSize: item?.jpSize || '',
+        planQty: toNum(item?.planQty),
+        actualQty: toNum(res?.actualQty ?? item?.planQty),
+        discrepancies: Array.isArray(res?.discrepancies) ? res.discrepancies : []
+      };
     }
-    function closePLListModal() { document.getElementById('modal-pl-list').classList.add('hidden'); }
 
-    function setPLFilter(mode) {
-      state.plFilterMode = mode;
-      const activeCls = 'px-2.5 py-1 rounded-lg text-xs font-bold bg-white text-slate-900 shadow-sm transition-all';
-      const inactiveCls = 'px-2.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:text-slate-900 transition-all';
-
-      document.getElementById('filter-all-btn').className = mode === 'all' ? activeCls : inactiveCls;
-      document.getElementById('filter-draft-btn').className = mode === 'draft' ? activeCls : inactiveCls;
-      document.getElementById('filter-uncounted-btn').className = mode === 'uncounted' ? activeCls : inactiveCls;
-      renderPLModalList();
+    function getDraftStorageKey(plNo) {
+      return `${STORAGE_KEYS.DRAFT_PREFIX}${getTodayKey()}_${String(plNo)}`;
     }
 
-    async function fetchMasterFromGas(silent) {
+    function saveDraftForPl(plNo) {
+      if (!plNo) return;
+      try {
+        localStorage.setItem(getDraftStorageKey(plNo), JSON.stringify({
+          inspectionResults: state.inspectionResults,
+          confirmedMap: state.confirmedMap
+        }));
+      } catch (e) {}
+    }
+
+    function loadDraftForPl(plNo) {
+      try {
+        const raw = localStorage.getItem(getDraftStorageKey(plNo));
+        return raw ? JSON.parse(raw) : null;
+      } catch (e) {
+        return null;
+      }
+    }
+
+    function clearDraftForPl(plNo) {
+      try {
+        localStorage.removeItem(getDraftStorageKey(plNo));
+      } catch (e) {}
+    }
+
+    function updateMasterStatusText() {
+      const el = document.getElementById('master-status-text');
+      if (!el) return;
+      const count = Array.isArray(state.masterList) ? state.masterList.length : 0;
+      el.textContent = `商品マスタ ${count}件連携中`;
+    }
+
+    async function fetchMasterFromGas(silent = false) {
+      if (!state.gasUrl) return [];
+      const url = `${state.gasUrl}${state.gasUrl.includes('?') ? '&' : '?'}action=getMaster&_t=${Date.now()}`;
+      const res = await fetch(url, { method: 'GET' });
+      const json = await parseJsonSafely(res);
+      if (json && json.status === 'success' && Array.isArray(json.data)) {
+        state.masterList = json.data;
+        try {
+          localStorage.setItem(STORAGE_KEYS.MASTER_CACHE, JSON.stringify(json.data));
+        } catch (e) {}
+        updateMasterStatusText();
+        return json.data;
+      }
+      if (!silent) {
+        throw new Error((json && json.message) || '商品マスタの取得に失敗しました。');
+      }
+      return state.masterList;
+    }
+
+    async function refreshPLDataFromGas(silent = false) {
       if (!state.gasUrl) return;
-      try {
-        const res = await fetch(`${state.gasUrl}?action=getMaster`);
-        const json = await parseJsonSafely(res);
-        if (json.status === 'success') {
-          state.masterList = json.data || [];
-          document.getElementById('card-master-count').innerText = `商品マスタ ${state.masterList.length}件連携中`;
-          if (!silent) alert(`商品マスタを更新しました（${state.masterList.length}件）`);
+      const url = `${state.gasUrl}${state.gasUrl.includes('?') ? '&' : '?'}action=refreshPLData&_t=${Date.now()}`;
+      const res = await fetch(url, { method: 'GET' });
+      const json = await parseJsonSafely(res);
+      if (json && json.status === 'success' && Array.isArray(json.plList)) {
+        state.plList = json.plList;
+        renderProgressSummary();
+        const listSec = document.getElementById('view-pl-list');
+        if (listSec && !listSec.classList.contains('hidden')) {
+          renderPLListView();
         }
-      } catch (err) {
-        if (!silent) alert('マスタ取得エラー: ' + err.message);
+      } else if (!silent) {
+        throw new Error((json && json.message) || 'PL一覧の取得に失敗しました。');
       }
     }
 
-    async function refreshPLDataFromGas(silent) {
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
+    async function refreshAllMasterAndPL(showToast = false) {
+      const icon = document.getElementById('btn-header-refresh-icon');
+      if (icon) icon.classList.add('animate-spin');
       try {
-        const res = await fetch(`${state.gasUrl}?action=refreshPLData`);
-        const json = await parseJsonSafely(res);
-        if (json.status === 'success') {
-          state.plList = json.plList || json.data || [];
-          renderPLDashboardScroll();
-          renderUnworkedItemsBar();
-          renderActiveDraftsBar();
-          if (!document.getElementById('modal-pl-list').classList.contains('hidden')) {
-            renderPLModalList();
-          }
-          if (!silent) alert(`PLデータを反映しました（${state.plList.length}件）`);
-        } else {
-          if (!silent) alert('PLデータ取得失敗: ' + (json.message || '不明なエラー'));
+        if (!state.gasUrl) {
+          if (showToast) alert('設定画面からGAS URLを入力してください。');
+          return;
+        }
+        await Promise.all([
+          fetchMasterFromGas(true),
+          refreshPLDataFromGas(true)
+        ]);
+        if (showToast) {
+          alert('商品マスタとPLデータを最新化しました。');
         }
       } catch (err) {
-        if (!silent) alert('PLデータ通信エラー: ' + err.message);
+        if (showToast) {
+          alert('更新エラー: ' + (err?.message || err));
+        }
+      } finally {
+        if (icon) icon.classList.remove('animate-spin');
+        lucide.createIcons();
       }
     }
 
-    async function purgeAllPLData() {
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
-      if (!confirm('本当にすべての取込済みPLデータを削除しますか？\n（次の仕入用にデータをリセットします）')) return;
-      try {
-        const res = await fetch(`${state.gasUrl}?action=purgeAllPL`);
-        const json = await parseJsonSafely(res);
-        if (json.status === 'success') {
-          alert('すべてのPLデータを削除・リセットしました。');
-          state.plList = [];
-          try {
-            localStorage.setItem('inspection_unworked_date', getTodayDateKey());
-            localStorage.setItem('inspection_unworked_map', JSON.stringify({}));
-          } catch (e) {}
-          renderPLDashboardScroll();
-          renderUnworkedItemsBar();
-          closePLListModal();
-        } else {
-          alert('削除エラー: ' + (json.message || '不明なエラー'));
-        }
-      } catch (err) {
-        alert('通信エラー: ' + err.message);
-      }
-    }
-
-    function renderPLDashboardScroll() {
-      const container = document.getElementById('pl-dashboard-scroll');
-      if (!state.plList || state.plList.length === 0) {
-        container.innerHTML = '<div class="text-center py-2.5 px-5 text-xs text-slate-400 bg-white rounded-xl border border-slate-200 shrink-0">PLデータ未取込（「📥取込」を押してください）</div>';
+    function renderProgressSummary() {
+      const container = document.getElementById('progress-summary-cards');
+      if (!container) return;
+      if (!Array.isArray(state.plList) || state.plList.length === 0) {
+        container.innerHTML = '<div class="px-4 py-3 rounded-xl bg-white border border-slate-200 text-xs text-slate-500 font-bold shrink-0">表示対象のPLデータがありません</div>';
         return;
       }
-      let html = '';
-      state.plList.forEach(pl => {
-        const unworkedList = getUnworkedItemsForPl(pl.plNo);
-        const isDraft = hasDraftForPl(pl.plNo);
-        let badge = '';
-        if (unworkedList.length > 0) {
-          badge = `<span class="text-[10px] bg-rose-100 text-rose-800 font-bold px-1.5 py-0.5 rounded">残${unworkedList.length}</span>`;
-        } else if (isDraft) {
-          badge = '<span class="text-[10px] bg-indigo-100 text-indigo-800 font-bold px-1.5 py-0.5 rounded">📝作業中</span>';
-        } else if (pl.isCompleted) {
-          badge = '<span class="text-[10px] bg-emerald-100 text-emerald-800 font-bold px-1.5 py-0.5 rounded">検品済</span>';
-        } else {
-          badge = '<span class="text-[10px] bg-amber-100 text-amber-800 font-bold px-1.5 py-0.5 rounded">未検品</span>';
-        }
-        html += `
-          <button onclick="selectPlNo('${escapeAttr(pl.plNo)}')" class="p-2.5 bg-white hover:bg-slate-50 border ${unworkedList.length > 0 ? 'border-rose-300' : (isDraft ? 'border-indigo-300' : 'border-slate-200')} rounded-xl text-left shadow-sm transition-all active:scale-95 flex flex-col justify-between shrink-0 w-36">
-            <div class="flex items-center justify-between w-full gap-1">
-              <span class="font-mono font-black text-slate-900 text-sm">PL:${escapeHtml(pl.plNo)}</span>
-              ${badge}
+
+      container.innerHTML = state.plList.map(pl => {
+        const isDone = Boolean(pl.isCompleted);
+        const badgeClass = isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800';
+        const badgeLabel = isDone ? '検品済' : '未検品';
+        const qtyDisplay = isDone ? toNum(pl.actualTotalQty ?? pl.totalActualQty) : toNum(pl.totalPlanQty);
+        return `
+          <button type="button" onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="min-w-[132px] px-3.5 py-2.5 rounded-xl bg-white hover:border-sky-400 border border-slate-200 text-left shrink-0 transition shadow-2xs">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-black text-slate-900 tabular-nums">PL:${escapeHtml(pl.plNo)}</span>
+              <span class="px-1.5 py-0.5 rounded-md text-[10px] font-black ${badgeClass}">${badgeLabel}</span>
             </div>
-            <div class="text-[11px] text-slate-500 mt-1">${toNum(pl.totalLines)}品目 / ${toNum(pl.totalPlanQty)}個</div>
+            <div class="text-xs text-slate-500 font-bold mt-1 tabular-nums">
+              ${toNum(pl.totalLines)}品目 / ${qtyDisplay}個
+            </div>
           </button>
         `;
-      });
-      container.innerHTML = html;
+      }).join('');
     }
 
-    function renderPLModalList() {
-      const body = document.getElementById('pl-list-modal-body');
-      let targetList = state.plList || [];
+    function renderPLListView() {
+      const container = document.getElementById('pl-list-container');
+      const summaryText = document.getElementById('pl-list-summary-text');
+      if (!container) return;
 
-      let sumPlan = 0;
-      let sumActual = 0;
-      targetList.forEach(pl => {
-        sumPlan += toNum(pl.totalPlanQty);
-        if (pl.isCompleted && pl.actualTotalQty !== undefined) {
-          sumActual += toNum(pl.actualTotalQty);
-        }
-      });
-      document.getElementById('summary-total-plan').innerText = sumPlan;
-      document.getElementById('summary-total-actual').innerText = sumActual;
-
-      if (state.plFilterMode === 'draft') {
-        targetList = targetList.filter(pl => hasDraftForPl(pl.plNo) || getUnworkedItemsForPl(pl.plNo).length > 0);
-      } else if (state.plFilterMode === 'uncounted') {
-        targetList = targetList.filter(pl => !pl.isCompleted);
+      const list = Array.isArray(state.plList) ? state.plList : [];
+      const doneCount = list.filter(p => p.isCompleted).length;
+      if (summaryText) {
+        summaryText.textContent = `全 ${list.length} PL（検品済 ${doneCount} / 未検品 ${list.length - doneCount}）`;
       }
 
-      if (targetList.length === 0) {
-        body.innerHTML = '<div class="text-center py-8 text-xs text-slate-400">該当するPLデータがありません</div>';
+      if (list.length === 0) {
+        container.innerHTML = '<div class="col-span-full bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs font-bold text-slate-500">PLデータがありません</div>';
         return;
       }
-      let html = '';
-      targetList.forEach(pl => {
-        const unworkedList = getUnworkedItemsForPl(pl.plNo);
-        const isDraft = hasDraftForPl(pl.plNo);
-        const statusBadge = pl.isCompleted
-          ? '<span class="px-2 py-0.5 bg-emerald-100 text-emerald-800 rounded font-bold text-xs">検品済</span>'
-          : '<span class="px-2 py-0.5 bg-amber-100 text-amber-800 rounded font-bold text-xs">未検品</span>';
-        const unworkedBadge = unworkedList.length > 0
-          ? `<span class="px-2 py-0.5 bg-rose-100 text-rose-800 border border-rose-200 rounded font-bold text-xs">⏳ 未作業${unworkedList.length}件</span>`
-          : '';
-        const draftBadge = isDraft
-          ? '<span class="px-2 py-0.5 bg-indigo-100 text-indigo-800 border border-indigo-200 rounded font-bold text-xs">📝 作業中</span>'
-          : '';
 
-        let detailText = `品目数: ${toNum(pl.totalLines)}行 / 予定総数: ${toNum(pl.totalPlanQty)}個`;
-        if (pl.isCompleted && pl.actualTotalQty !== undefined) {
-          detailText += ` <span class="text-emerald-700 font-bold">(実カウント: ${toNum(pl.actualTotalQty)}個)</span>`;
-        }
-        html += `
-          <div class="p-3.5 bg-white border ${unworkedList.length > 0 ? 'border-rose-300' : (isDraft ? 'border-indigo-300' : 'border-slate-200')} rounded-2xl flex items-center justify-between shadow-sm gap-2">
-            <div class="min-w-0">
-              <div class="font-black text-base text-slate-900">PL番号: ${escapeHtml(pl.plNo)}</div>
-              <div class="text-xs text-slate-500 mt-0.5">${detailText}</div>
+      container.innerHTML = list.map(pl => {
+        const isDone = Boolean(pl.isCompleted);
+        return `
+          <div onclick="openPLInspection('${escapeAttr(pl.plNo)}')" class="bg-white rounded-2xl border border-slate-200 hover:border-sky-500 p-4 cursor-pointer transition shadow-2xs flex items-center justify-between">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-base font-black text-slate-900 tabular-nums">PL:${escapeHtml(pl.plNo)}</span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-black ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}">
+                  ${isDone ? '検品済' : '未検品'}
+                </span>
+              </div>
+              <p class="text-xs text-slate-500 font-bold mt-1 tabular-nums">
+                予定 ${toNum(pl.totalLines)}品目 / ${toNum(pl.totalPlanQty)}個
+              </p>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
-              ${unworkedBadge}
-              ${draftBadge}
-              ${statusBadge}
-              <button onclick="closePLListModal(); selectPlNo('${escapeAttr(pl.plNo)}');" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-xl active:scale-95">${unworkedList.length > 0 ? '追加検品' : (isDraft ? '再開する' : '検品する')}</button>
-            </div>
+            <span class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">検品する</span>
           </div>
         `;
-      });
-      body.innerHTML = html;
+      }).join('');
     }
 
-    function pressPlKeypad(n) {
-      if (state.plKeypadVal.length >= 5) return;
-      state.plKeypadVal += n;
-      updateKeypadDisplay();
-    }
-    function clearPlKeypad() { state.plKeypadVal = ''; updateKeypadDisplay(); }
-    function backspacePlKeypad() { state.plKeypadVal = state.plKeypadVal.slice(0, -1); updateKeypadDisplay(); }
-    function updateKeypadDisplay() {
-      const el = document.getElementById('pl-keypad-display');
-      if (state.plKeypadVal === '') {
-        el.innerText = 'PL番号を入力';
-        el.className = 'text-2xl font-black font-mono tracking-widest text-slate-400';
-      } else {
-        el.innerText = state.plKeypadVal;
-        el.className = 'text-2xl font-black font-mono tracking-widest text-emerald-700';
-      }
-    }
-    function confirmPlKeypad() {
-      if (!state.plKeypadVal) { alert('PL番号を入力してください'); return; }
-      selectPlNo(state.plKeypadVal);
-    }
-
-    // 同一PL・同一商品コード複数行でも行順ズレを防いで「未作業品目だけ」を追加検品する
-    async function resumeUnworkedPl(plNo) {
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
-      const unworkedItems = getUnworkedItemsForPl(plNo);
-      if (!unworkedItems || unworkedItems.length === 0) {
-        return selectPlNo(plNo);
+    async function openPLInspection(plNo) {
+      const cleanPlNo = String(plNo || '').trim();
+      if (!cleanPlNo) return;
+      if (!state.gasUrl) {
+        alert('設定画面からGAS URLを入力してください。');
+        openSettingsModal();
+        return;
       }
 
-      let fullItems = [];
       try {
-        const res = await fetch(`${state.gasUrl}?action=getPLDetails&plNo=${encodeURIComponent(plNo)}`);
+        const url = `${state.gasUrl}${state.gasUrl.includes('?') ? '&' : '?'}action=getPLDetails&plNo=${encodeURIComponent(cleanPlNo)}&_t=${Date.now()}`;
+        const res = await fetch(url, { method: 'GET' });
         const json = await parseJsonSafely(res);
-        if (json.status === 'success' && Array.isArray(json.data)) {
-          fullItems = json.data;
+        if (!json || json.status !== 'success') {
+          alert('PL明細の取得に失敗しました: ' + ((json && json.message) || '不明なエラー'));
+          return;
         }
-      } catch (e) {}
 
-      state.activePlNo = plNo;
-      state.isReeditingCompletedPl = true;
+        const details = Array.isArray(json.data) ? json.data : [];
+        if (details.length === 0) {
+          alert(`PL:${cleanPlNo} の明細が見つかりませんでした。`);
+          return;
+        }
 
-      state.currentPlItems = unworkedItems.map((u, i) => {
-        const lineIdx = toNum(u.plLineIndex ?? u.sourceIndex ?? i);
-        const fullMatch = fullItems[lineIdx];
-        return {
-          plLineIndex: lineIdx,
-          itemCode: fullMatch?.itemCode ?? u.itemCode ?? '',
-          plNo: fullMatch?.plNo ?? u.plNo ?? plNo,
-          mexItem: fullMatch?.mexItem ?? u.mexItem ?? '',
-          mexDesign: fullMatch?.mexDesign ?? u.mexDesign ?? '',
-          mexColor: fullMatch?.mexColor ?? u.mexColor ?? '',
-          mexSize: fullMatch?.mexSize ?? u.mexSize ?? '',
-          palletNo: fullMatch?.palletNo ?? u.palletNo ?? '',
-          cartonNo: fullMatch?.cartonNo ?? u.cartonNo ?? '',
-          jpDesign: fullMatch?.jpDesign ?? u.jpDesign ?? '',
-          jpColor: fullMatch?.jpColor ?? u.jpColor ?? '',
-          jpSize: fullMatch?.jpSize ?? u.jpSize ?? '',
-          planQty: toNum(fullMatch?.planQty ?? u.planQty)
-        };
-      });
+        state.activePlNo = cleanPlNo;
+        state.currentPlItems = details;
+        state.inspectionResults = {};
+        state.confirmedMap = {};
+        state.isReeditingCompletedPl = isPlAlreadySentToday(cleanPlNo);
 
-      initFreshInspectionResults(state.currentPlItems);
-      unworkedItems.forEach((u, idx) => {
-        if (u.draftResult) {
+        details.forEach((item, idx) => {
           state.inspectionResults[idx] = {
-            actualQty: toNum(u.draftResult.actualQty),
-            hasException: Boolean(u.draftResult.hasException),
-            discrepancies: Array.isArray(u.draftResult.discrepancies) ? u.draftResult.discrepancies : [],
-            tappedName: Boolean(u.draftResult.tappedName),
-            tappedColor: Boolean(u.draftResult.tappedColor),
-            tappedSize: Boolean(u.draftResult.tappedSize),
-            tappedPlan: Boolean(u.draftResult.tappedPlan)
+            actualQty: toNum(item.planQty),
+            hasException: false,
+            discrepancies: []
           };
-        }
-      });
+          state.confirmedMap[idx] = false;
+        });
 
-      document.getElementById('inspect-pl-label').innerText = `PL - ${plNo}（未作業 ${state.currentPlItems.length}品目）`;
-      const editBadge = document.getElementById('inspect-edit-badge');
-      editBadge.innerText = '⏳ 未作業追加モード';
-      editBadge.classList.remove('hidden');
-
-      renderInspectionCards();
-      switchView('view-inspecting');
-      const container = document.getElementById('inspection-cards-container');
-      if (container) container.scrollTop = 0;
-    }
-
-    async function selectPlNo(plNo) {
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
-      try {
-        const res = await fetch(`${state.gasUrl}?action=getPLDetails&plNo=${encodeURIComponent(plNo)}`);
-        const json = await parseJsonSafely(res);
-        if (json.status === 'success' && json.data && json.data.length > 0) {
-          const alreadySent = isPlAlreadySentToday(plNo);
-          const unworkedItems = getUnworkedItemsForPl(plNo);
-
-          if (unworkedItems.length > 0) {
-            const onlyUnworked = confirm(
-              `PL番号「${plNo}」には、前回の途中送信で残った「未作業品目」が ${unworkedItems.length} 件あります。\n\n` +
-              `「OK」：未作業の ${unworkedItems.length} 品目だけを開いて追加検品する\n` +
-              `「キャンセル」：PL全品目を開き直す`
-            );
-            if (onlyUnworked) {
-              return resumeUnworkedPl(plNo);
+        const draft = loadDraftForPl(cleanPlNo);
+        if (draft && draft.inspectionResults) {
+          Object.keys(draft.inspectionResults).forEach(k => {
+            const idx = Number(k);
+            if (Number.isFinite(idx) && state.inspectionResults[idx]) {
+              state.inspectionResults[idx] = draft.inspectionResults[idx];
             }
-          } else if (alreadySent) {
-            const proceedReedit = confirm(`既に入力・送信されたPL番号（PL - ${plNo}）です。\n修正・追加編集を行いますか？`);
-            if (!proceedReedit) return;
-          }
-
-          state.activePlNo = plNo;
-          state.isReeditingCompletedPl = Boolean(alreadySent);
-          state.currentPlItems = json.data.map((it, idx) => ({
-            ...it,
-            plLineIndex: idx
-          }));
-
-          const drafts = loadDraftMap();
-          const savedDraft = drafts[String(plNo)];
-          const draftItemCount = savedDraft ? (savedDraft.itemCount ?? savedDraft.items?.length) : undefined;
-
-          if (savedDraft && savedDraft.results && draftItemCount === state.currentPlItems.length) {
-            const resume = confirm(`PL番号「${plNo}」の検品途中データ（当日分）が残っています。\n\n途中入力を復元して続けますか？\n（「キャンセル」を選ぶと最初からやり直します）`);
-            if (resume) {
-              state.inspectionResults = savedDraft.results;
-            } else {
-              initFreshInspectionResults(state.currentPlItems);
-              clearDraftForPl(plNo);
-            }
-          } else {
-            initFreshInspectionResults(state.currentPlItems);
-          }
-
-          document.getElementById('inspect-pl-label').innerText = `PL - ${plNo}`;
-          const editBadge = document.getElementById('inspect-edit-badge');
-          editBadge.innerText = '✏️ 修正・追加モード';
-          if (state.isReeditingCompletedPl) {
-            editBadge.classList.remove('hidden');
-          } else {
-            editBadge.classList.add('hidden');
-          }
-
-          renderInspectionCards();
-          switchView('view-inspecting');
-          const container = document.getElementById('inspection-cards-container');
-          if (container) container.scrollTop = 0;
-        } else {
-          alert(`PL番号「${plNo}」のデータが見つかりません。`);
+          });
         }
+        if (draft && draft.confirmedMap) {
+          Object.keys(draft.confirmedMap).forEach(k => {
+            const idx = Number(k);
+            if (Number.isFinite(idx) && idx in state.confirmedMap) {
+              state.confirmedMap[idx] = Boolean(draft.confirmedMap[idx]);
+            }
+          });
+        }
+
+        document.getElementById('inspection-pl-title').textContent = `PL:${cleanPlNo}`;
+        const plMeta = state.plList.find(p => String(p.plNo) === cleanPlNo);
+        const badge = document.getElementById('inspection-pl-badge');
+        if (badge) {
+          const isDone = Boolean(plMeta && plMeta.isCompleted);
+          badge.textContent = isDone ? '検品済（再検品・追加可）' : '検品中';
+          badge.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${isDone ? 'bg-emerald-100 text-emerald-700' : 'bg-amber-100 text-amber-800'}`;
+        }
+
+        renderInspectionItems();
+        switchView('view-inspection');
       } catch (err) {
-        alert('通信エラー: ' + err.message);
+        alert('PL明細の取得エラー: ' + (err?.message || err));
       }
     }
 
-    function initFreshInspectionResults(items) {
-      state.inspectionResults = {};
-      items.forEach((item, idx) => {
-        state.inspectionResults[idx] = {
-          actualQty: toNum(item.planQty),
-          hasException: false,
-          discrepancies: [],
-          tappedName: false,
-          tappedColor: false,
-          tappedSize: false,
-          tappedPlan: false
-        };
-      });
-    }
-
-    function backToPlEntry() {
-      if (hasUnsavedProgress()) {
-        saveCurrentDraft();
-        const leave = confirm('検品中の入力内容は一時保存しました。\nPL選択画面に戻りますか？');
-        if (!leave) return;
+    function exitInspectionToHome() {
+      if (state.activePlNo) {
+        saveDraftForPl(state.activePlNo);
       }
       switchView('view-pl-entry');
     }
 
-    function updateInspectionProgressHeader() {
-      const total = state.currentPlItems.length;
-      const confirmedCount = state.currentPlItems.filter((_, idx) => isCardConfirmed(state.inspectionResults[idx])).length;
-      const badge = document.getElementById('inspect-progress-badge');
-      const jumpBtn = document.getElementById('btn-jump-unconfirmed');
+    function getConfirmedIndices() {
+      return state.currentPlItems
+        .map((_, idx) => idx)
+        .filter(idx => Boolean(state.confirmedMap[idx]));
+    }
 
-      if (badge) {
-        badge.innerText = `確認済: ${confirmedCount} / ${total} 品目`;
-        if (total > 0 && confirmedCount === total) {
-          badge.className = 'px-2 py-0.5 rounded bg-emerald-100 text-emerald-900 font-mono font-black text-[11px] border border-emerald-300';
+    function getUnconfirmedIndices() {
+      return state.currentPlItems
+        .map((_, idx) => idx)
+        .filter(idx => !Boolean(state.confirmedMap[idx]));
+    }
+
+    function focusFirstUnconfirmedItem() {
+      const unconf = getUnconfirmedIndices();
+      if (unconf.length === 0) return;
+      const el = document.getElementById(`inspection-card-${unconf[0]}`);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+
+    function renderInspectionItems() {
+      const container = document.getElementById('inspection-items-container');
+      const progressSub = document.getElementById('inspection-progress-sub');
+      const banner = document.getElementById('unworked-items-banner');
+      const bannerText = document.getElementById('unworked-items-count-text');
+      if (!container) return;
+
+      const total = state.currentPlItems.length;
+      const confirmed = getConfirmedIndices().length;
+      if (progressSub) {
+        progressSub.textContent = `確認済み ${confirmed} / ${total} 品目`;
+      }
+
+      const savedUnworked = getUnworkedItemsForPl(state.activePlNo);
+      if (banner && bannerText) {
+        if (savedUnworked.length > 0) {
+          banner.classList.remove('hidden');
+          bannerText.textContent = `前回の途中送信で残った未作業品目が ${savedUnworked.length} 件あります。`;
         } else {
-          badge.className = 'px-2 py-0.5 rounded bg-sky-50 text-sky-900 font-mono font-black text-[11px] border border-sky-200';
+          banner.classList.add('hidden');
         }
       }
 
-      if (jumpBtn) {
-        const hasUnconfirmed = confirmedCount < total;
-        jumpBtn.disabled = !hasUnconfirmed;
-        jumpBtn.className = hasUnconfirmed
-          ? 'px-2.5 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 rounded-xl text-[11px] font-black active:scale-95'
-          : 'px-2.5 py-1.5 bg-slate-100 text-slate-400 border border-slate-200 rounded-xl text-[11px] font-bold cursor-not-allowed';
-      }
-    }
+      container.innerHTML = state.currentPlItems.map((item, idx) => {
+        const res = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
+        const isConfirmed = Boolean(state.confirmedMap[idx]);
+        const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
+        const discTotal = discList.reduce((s, d) => s + toNum(d?.qty), 0);
+        const totalPreviewQty = toNum(res.actualQty) + discTotal;
+        const planQty = toNum(item.planQty);
+        const hasDiff = discList.length > 0 || totalPreviewQty !== planQty;
 
-    function jumpToNextUnconfirmedCard() {
-      const idx = state.currentPlItems.findIndex((_, i) => !isCardConfirmed(state.inspectionResults[i]));
-      if (idx === -1) return;
-      const cardEl = document.getElementById(`inspect-card-${idx}`);
-      if (cardEl) {
-        cardEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    }
-
-    function removeDiscrepancyItem(cardIdx, discIdx) {
-      const res = state.inspectionResults[cardIdx];
-      if (!res || !Array.isArray(res.discrepancies)) return;
-      if (!confirm('この差異明細を削除しますか？')) return;
-      res.discrepancies.splice(discIdx, 1);
-      if (res.discrepancies.length === 0) {
-        res.hasException = false;
-      }
-      renderInspectionCards();
-    }
-
-    function renderInspectionCards() {
-      const container = document.getElementById('inspection-cards-container');
-      let html = '';
-      state.currentPlItems.forEach((item, idx) => {
-        const res = state.inspectionResults[idx] || {
-          actualQty: toNum(item.planQty),
-          hasException: false,
-          discrepancies: [],
-          tappedName: false,
-          tappedColor: false,
-          tappedSize: false,
-          tappedPlan: false
-        };
-        const isEx = Boolean(res.hasException);
-        const allTapped = isCardConfirmed(res);
-        const planNum = toNum(item.planQty);
-        const actualNum = toNum(res.actualQty);
-        const diffFromPlan = actualNum - planNum;
-
-        let extraSum = 0;
-        (res.discrepancies || []).forEach(d => { extraSum += toNum(d.qty); });
-        const totalCount = actualNum + extraSum;
-
-        const discDetailCards = (res.discrepancies || []).map((d, dIdx) => {
-          const isMixed = Boolean(d.targetItemCode || d.targetItemName || d.targetColor || d.targetSize);
+        const discChipsHtml = discList.map((d, dIdx) => {
+          const targetDesc = d.targetItemCode
+            ? ` [${escapeHtml(d.targetItemCode)} ${escapeHtml(d.targetItemName || '')} ${escapeHtml(d.targetColor || '')} ${escapeHtml(d.targetSize || '')}]`
+            : (d.unregName ? ` [未登録: ${escapeHtml(d.unregName)}]` : '');
           return `
-            <div class="p-2 bg-white border border-amber-300 rounded-lg text-[11px] space-y-1">
-              <div class="font-black text-amber-900 flex justify-between items-center gap-2">
-                <span>#${dIdx + 1} ${escapeHtml(d.reason)}（+${toNum(d.qty)}点）</span>
-                <button onclick="removeDiscrepancyItem(${idx}, ${dIdx})" class="px-2 py-0.5 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[10px] font-bold">✕ 削除</button>
-              </div>
-              ${isMixed ? `
-                <div class="text-slate-900 font-bold">
-                  商品: ${escapeHtml(d.targetItemName || '-')} <span class="font-mono text-slate-500">(${escapeHtml(d.targetItemCode || '-')})</span>
-                </div>
-                <div class="text-emerald-900 font-bold">
-                  カラー: <span class="underline">${escapeHtml(d.targetColor || '-')}</span> ／ サイズ: <span class="underline">${escapeHtml(d.targetSize || '-')}</span>
-                </div>
-              ` : ''}
-              ${d.unregName ? `<div class="text-slate-800 font-bold">登録なし内容: ${escapeHtml(d.unregName)}</div>` : ''}
-              ${d.note ? `<div class="text-slate-600">備考: ${escapeHtml(d.note)}</div>` : ''}
+            <div class="flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl bg-rose-50 border border-rose-200 text-xs font-bold text-rose-800">
+              <span>${escapeHtml(d.reason || '差異')}${targetDesc}：${toNum(d.qty)}点${d.note ? `（${escapeHtml(d.note)}）` : ''}</span>
+              <button type="button" onclick="removeDiscrepancy(${idx}, ${dIdx})" class="text-rose-600 hover:text-rose-900 font-black">削除</button>
             </div>
           `;
         }).join('');
 
-        const cardDoneBadge = allTapped
-          ? '<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-bold text-[10px]">✓ 確認済</span>'
-          : '<span class="px-2 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">未タップ</span>';
-
-        const lineNumLabel = `行#${toNum(item.plLineIndex ?? idx) + 1}`;
-
-        html += `
-          <div id="inspect-card-${idx}" class="bg-white border-2 ${isEx ? 'border-amber-400 bg-amber-50/20' : (allTapped ? 'border-emerald-200' : 'border-slate-200')} rounded-2xl p-3.5 shadow-sm space-y-2.5">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-1.5 flex-wrap">
-                <span class="px-2 py-0.5 rounded-lg bg-slate-900 text-white font-mono text-xs font-black">${lineNumLabel}</span>
-                <span class="px-2 py-0.5 rounded-lg bg-indigo-50 text-indigo-950 border border-indigo-200 font-mono text-xs font-bold">
-                  P:${escapeHtml(item.palletNo || '-')} / C:${escapeHtml(item.cartonNo || '-')}
-                </span>
+        return `
+          <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/20' : 'border-emerald-300 bg-emerald-50/20') : 'border-slate-200'} p-4 space-y-3 shadow-2xs">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
+                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${idx + 1}</span>
+                  ${isConfirmed ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${hasDiff ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${hasDiff ? '確認済（差異あり）' : '確認済'}</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600">未確認</span>'}
+                </div>
+                <h3 class="text-base font-black text-slate-900 mt-1">${escapeHtml(item.jpDesign || item.mexDesign || '-')}</h3>
+                <p class="text-xs text-slate-600 font-bold">
+                  日本: ${escapeHtml(item.jpColor || '-')} / ${escapeHtml(item.jpSize || '-')}
+                  <span class="text-slate-400 mx-1">|</span>
+                  MEX: ${escapeHtml(item.mexDesign || '-')} / ${escapeHtml(item.mexColor || '-')} / ${escapeHtml(item.mexSize || '-')}
+                </p>
               </div>
-              <div class="flex items-center gap-1.5">
-                ${cardDoneBadge}
-                <span class="font-mono text-xs text-slate-400 font-bold">${escapeHtml(item.itemCode)}</span>
+              <div class="text-right shrink-0">
+                <div class="text-[11px] font-bold text-slate-400">予定数</div>
+                <div class="text-xl font-black text-slate-900 tabular-nums">${planQty}</div>
               </div>
             </div>
 
-            <div class="space-y-1.5">
-              <div onclick="tapField(${idx}, 'Name')" class="px-3 py-2 rounded-xl cursor-pointer transition-all border flex items-center justify-between gap-2 ${res.tappedName ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-white border-slate-300 text-slate-800'}">
-                <div class="min-w-0">
-                  <span class="block text-[10px] text-slate-400">商品名 (タップ確認)</span>
-                  <span class="text-sm font-black truncate block">${escapeHtml(getItemName(item))}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="adjustActualQty(${idx}, -1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base">-1</button>
+                <div class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-center min-w-[92px]">
+                  <div class="text-[10px] font-bold text-slate-400">実績（合計）</div>
+                  <div class="text-base font-black tabular-nums ${totalPreviewQty !== planQty ? 'text-rose-600' : 'text-slate-900'}">${totalPreviewQty}</div>
                 </div>
-                <span class="text-xs font-black shrink-0 ${res.tappedName ? 'text-emerald-700' : 'text-slate-300'}">${res.tappedName ? '✓' : '未'}</span>
+                <button type="button" onclick="adjustActualQty(${idx}, 1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base">+1</button>
               </div>
 
-              <div class="grid grid-cols-2 gap-2">
-                <div onclick="tapField(${idx}, 'Color')" class="px-3 py-2 rounded-xl cursor-pointer transition-all border ${res.tappedColor ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-amber-50/60 border-amber-300 text-slate-900'}">
-                  <span class="block text-[10px] text-amber-800 font-bold">🎨 カラー ${res.tappedColor ? '✓' : '(要確認)'}</span>
-                  <span class="text-sm font-black tracking-wide block truncate">${escapeHtml(getItemColor(item))}</span>
-                </div>
-                <div onclick="tapField(${idx}, 'Size')" class="px-3 py-2 rounded-xl cursor-pointer transition-all border ${res.tappedSize ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-rose-50/80 border-rose-300 text-slate-900'}">
-                  <span class="block text-[10px] text-rose-800 font-bold">📏 サイズ ${res.tappedSize ? '✓' : '(要確認)'}</span>
-                  <span class="text-base font-black tracking-wider text-rose-700 block truncate">${escapeHtml(getItemSize(item))}</span>
-                </div>
-              </div>
-
-              <div onclick="tapField(${idx}, 'Plan')" class="px-3 py-2 rounded-xl cursor-pointer transition-all border flex items-center justify-between ${res.tappedPlan ? 'bg-emerald-50 border-emerald-400 text-emerald-950' : 'bg-white border-slate-300 text-slate-700'}">
-                <div>
-                  <span class="block text-[10px] text-slate-400">PL予定数 (タップ確認)</span>
-                  <span class="font-mono text-sm font-black">${planNum}個</span>
-                </div>
-                <span class="text-xs font-black ${res.tappedPlan ? 'text-emerald-700' : 'text-slate-300'}">${res.tappedPlan ? '✓' : '未'}</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openDiscrepancyModal(${idx})" class="px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-black text-amber-900 transition">
+                  差異あり
+                </button>
+                <button type="button" onclick="toggleConfirmItem(${idx})" class="px-4 py-2.5 rounded-xl text-xs font-black transition ${isConfirmed ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'}">
+                  ${isConfirmed ? '確認済 ✓' : '確認'}
+                </button>
               </div>
             </div>
 
-            <div class="bg-slate-50 p-3 rounded-2xl border border-slate-200 space-y-2">
-              <div class="flex items-center justify-between gap-2">
-                <div>
-                  <span class="text-xs font-black text-slate-900 block">本来の商品のカウント実数</span>
-                  <span class="text-[10px] text-slate-500">予定 ${planNum}個 に対する実数（差: ${diffFromPlan >= 0 ? '+' + diffFromPlan : diffFromPlan}）</span>
-                </div>
-                <div class="flex items-center gap-1">
-                  <button ${!allTapped ? 'disabled' : ''} onclick="adjustQty(${idx}, -1)" class="w-9 h-9 bg-white border border-slate-300 rounded-xl font-black text-base text-slate-800 active:scale-95 shadow-sm flex items-center justify-center disabled:opacity-40">-</button>
-                  <button ${!allTapped ? 'disabled' : ''} onclick="adjustQty(${idx}, 1)" class="w-9 h-9 bg-emerald-600 rounded-xl font-black text-base text-white active:scale-95 shadow-sm flex items-center justify-center disabled:opacity-40">+</button>
-                </div>
-              </div>
-              <input type="number" ${!allTapped ? 'disabled' : ''} id="actual-input-${idx}" value="${actualNum}" onchange="updateActualQty(${idx}, this.value)" class="w-full px-3 py-2 border-2 border-emerald-500 rounded-xl font-mono text-lg font-black bg-white text-emerald-950 text-center shadow-sm disabled:bg-slate-100 disabled:border-slate-300">
-              <div class="px-2.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between text-xs font-bold text-emerald-950">
-                <span>合計点数プレビュー（実数 ${actualNum} ＋ 差異追加 ${extraSum}）</span>
-                <span class="font-mono text-sm font-black text-emerald-700">${totalCount} 点</span>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <button ${!allTapped ? 'disabled' : ''} onclick="setInspectionMatch(${idx})" class="flex-1 py-2.5 rounded-xl text-xs font-bold transition-all ${!allTapped ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : (!isEx ? 'bg-emerald-600 text-white shadow' : 'bg-slate-100 text-slate-700')}">
-                ✓ 予定通り一致 (${planNum})
-              </button>
-              <button ${!allTapped ? 'disabled' : ''} onclick="openDiscrepancyModal(${idx})" class="px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all ${!allTapped ? 'bg-slate-200 text-slate-400 cursor-not-allowed' : (isEx ? 'bg-amber-600 text-white shadow' : 'bg-amber-50 text-amber-800 border border-amber-300')}">
-                ⚠️ 差異 ${(res.discrepancies || []).length > 0 ? '(' + (res.discrepancies || []).length + ')' : ''}
-              </button>
-            </div>
-            ${!allTapped ? '<div class="text-[10px] text-rose-600 font-bold text-center">未タップのまま送信すると、このPLの「未作業品目」に残ります</div>' : ''}
-
-            ${isEx ? `
-              <div class="p-2.5 bg-amber-50 border border-amber-300 rounded-xl text-xs space-y-1.5">
-                <div class="font-bold text-amber-900">📊 差異内訳:</div>
-                <div class="space-y-1.5">${discDetailCards || '<div class="text-amber-800">詳細未登録</div>'}</div>
-              </div>
-            ` : ''}
+            ${discChipsHtml ? `<div class="space-y-1.5 pt-1">${discChipsHtml}</div>` : ''}
           </div>
         `;
-      });
-      container.innerHTML = html;
-      saveCurrentDraft();
-      updateInspectionProgressHeader();
-      checkInspectionCompletion();
+      }).join('');
+
+      lucide.createIcons();
     }
 
-    function tapField(idx, field) {
-      if (field === 'Name') state.inspectionResults[idx].tappedName = true;
-      if (field === 'Color') state.inspectionResults[idx].tappedColor = true;
-      if (field === 'Size') state.inspectionResults[idx].tappedSize = true;
-      if (field === 'Plan') state.inspectionResults[idx].tappedPlan = true;
-      renderInspectionCards();
+    function adjustActualQty(idx, delta) {
+      const item = state.currentPlItems[idx];
+      if (!item) return;
+      const cur = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
+      const nextQty = Math.max(0, toNum(cur.actualQty) + delta);
+      cur.actualQty = nextQty;
+      state.inspectionResults[idx] = cur;
+      state.confirmedMap[idx] = true;
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
 
-    function updateActualQty(idx, val) {
-      state.inspectionResults[idx].actualQty = Math.max(0, toNum(val));
-      renderInspectionCards();
-    }
-
-    function adjustQty(idx, delta) {
-      let current = toNum(state.inspectionResults[idx].actualQty) + toNum(delta);
-      if (current < 0) current = 0;
-      state.inspectionResults[idx].actualQty = current;
-      renderInspectionCards();
-    }
-
-    function setInspectionMatch(idx) {
-      const res = state.inspectionResults[idx];
-      if (res && Array.isArray(res.discrepancies) && res.discrepancies.length > 0) {
-        if (!confirm('入力済みの差異明細がクリアされますが、予定通り一致にしますか？')) return;
+    function toggleConfirmItem(idx) {
+      const item = state.currentPlItems[idx];
+      if (!item) return;
+      if (!state.inspectionResults[idx]) {
+        state.inspectionResults[idx] = {
+          actualQty: toNum(item.planQty),
+          hasException: false,
+          discrepancies: []
+        };
       }
-      state.inspectionResults[idx].actualQty = toNum(state.currentPlItems[idx].planQty);
-      state.inspectionResults[idx].hasException = false;
-      state.inspectionResults[idx].discrepancies = [];
-      renderInspectionCards();
+      state.confirmedMap[idx] = !Boolean(state.confirmedMap[idx]);
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
 
     function openDiscrepancyModal(idx) {
-      state.activeDiscIndex = idx;
+      state.activeDiscItemIndex = idx;
       state.tempDiscData = null;
-      document.getElementById('disc-qty-input').value = '1';
-      document.getElementById('disc-note-input').value = '';
-      document.getElementById('disc-unregistered-input').value = '';
-      document.getElementById('disc-reason-select').value = '過不足';
-      updateDiscrepancyFormVisibility();
-      document.getElementById('modal-discrepancy').classList.remove('hidden');
+      const item = state.currentPlItems[idx] || {};
+      const label = document.getElementById('disc-target-item-label');
+      if (label) {
+        label.textContent = `${item.itemCode || ''} / ${item.jpDesign || item.mexDesign || ''}（予定 ${toNum(item.planQty)}個）`;
+      }
+      const reasonSel = document.getElementById('disc-reason-select');
+      if (reasonSel) reasonSel.value = '商品違い';
+      const qtyInp = document.getElementById('disc-qty-input');
+      if (qtyInp) qtyInp.value = '1';
+      const noteInp = document.getElementById('disc-note-input');
+      if (noteInp) noteInp.value = '';
+      const unregInp = document.getElementById('disc-unregistered-input');
+      if (unregInp) unregInp.value = '';
+
+      onDiscrepancyReasonChange();
+      const modal = document.getElementById('modal-discrepancy');
+      if (modal) modal.classList.remove('hidden');
     }
 
-    function cancelDiscrepancyFlow() {
-      state.activeDiscIndex = null;
-      state.tempDiscData = null;
-      document.getElementById('modal-discrepancy').classList.add('hidden');
-      document.getElementById('modal-item-search').classList.add('hidden');
-      document.getElementById('modal-mixed-qty').classList.add('hidden');
+    function closeDiscrepancyModal() {
+      const modal = document.getElementById('modal-discrepancy');
+      if (modal) modal.classList.add('hidden');
+    }
+
+    function onDiscrepancyReasonChange() {
+      const reason = document.getElementById('disc-reason-select')?.value || '';
+      const unregWrap = document.getElementById('disc-unregistered-wrap');
+      if (unregWrap) {
+        unregWrap.classList.toggle('hidden', reason !== '登録なし商品');
+      }
     }
 
     function proceedFromDiscrepancy() {
-      const reason = document.getElementById('disc-reason-select').value;
+      const reasonEl = document.getElementById('disc-reason-select');
+      const reason = reasonEl ? reasonEl.value : '過不足';
 
       if (reason === '商品違い') {
         state.tempDiscData = {
@@ -1483,15 +1056,16 @@
           targetSize: '',
           unregName: ''
         };
-        document.getElementById('modal-discrepancy').classList.add('hidden');
+        const discModal = document.getElementById('modal-discrepancy');
+        if (discModal) discModal.classList.add('hidden');
         openItemSearchModal();
         return;
       }
 
-      const rawQty = document.getElementById('disc-qty-input').value;
+      const rawQty = document.getElementById('disc-qty-input')?.value ?? '0';
       const qty = toNum(rawQty);
-      const note = document.getElementById('disc-note-input').value.trim();
-      const unregName = document.getElementById('disc-unregistered-input').value.trim();
+      const note = (document.getElementById('disc-note-input')?.value || '').trim();
+      const unregName = (document.getElementById('disc-unregistered-input')?.value || '').trim();
 
       if (reason === '登録なし商品' && !unregName) {
         alert('登録なし商品名・内容を入力してください。');
@@ -1513,340 +1087,199 @@
         unregName: unregName
       };
 
-      document.getElementById('modal-discrepancy').classList.add('hidden');
+      const discModal = document.getElementById('modal-discrepancy');
+      if (discModal) discModal.classList.add('hidden');
       saveCurrentDiscrepancy();
     }
 
-    async function openItemSearchModal() {
-      document.getElementById('search-keyword-input').value = '';
-      if ((!state.masterList || state.masterList.length === 0) && state.gasUrl) {
-        await fetchMasterFromGas(true);
+    function openItemSearchModal() {
+      const searchModal = document.getElementById('modal-item-search');
+      const inputEl = document.getElementById('search-keyword-input');
+      if (inputEl) inputEl.value = '';
+      if (searchModal) searchModal.classList.remove('hidden');
+
+      const list = Array.isArray(state.masterList) ? state.masterList : [];
+      if (list.length > 0) {
+        renderMasterSearchResults(list.slice(0, 15), list.length);
+      } else {
+        renderMasterSearchResults([], 0);
+        if (state.gasUrl) {
+          fetchMasterFromGas(true).then(() => {
+            const updated = Array.isArray(state.masterList) ? state.masterList : [];
+            const currentKw = document.getElementById('search-keyword-input')?.value || '';
+            if (currentKw.trim()) {
+              filterMasterList(currentKw);
+            } else {
+              renderMasterSearchResults(updated.slice(0, 15), updated.length);
+            }
+          }).catch(() => {});
+        }
       }
-      renderMasterSearchResults((state.masterList || []).slice(0, 15));
-      document.getElementById('modal-item-search').classList.remove('hidden');
+
+      if (inputEl) {
+        setTimeout(() => inputEl.focus(), 50);
+      }
+    }
+
+    function closeItemSearchModal() {
+      const modal = document.getElementById('modal-item-search');
+      if (modal) modal.classList.add('hidden');
     }
 
     function filterMasterList(keyword) {
-      const tokens = keyword.trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const allList = Array.isArray(state.masterList) ? state.masterList : [];
+      const tokens = String(keyword || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
       if (tokens.length === 0) {
-        renderMasterSearchResults((state.masterList || []).slice(0, 15));
+        renderMasterSearchResults(allList.slice(0, 15), allList.length);
         return;
       }
-      const filtered = (state.masterList || []).filter(m => {
+      const filtered = allList.filter(m => {
+        if (!m) return false;
         const textTarget = `${m.itemCode || ''} ${m.jpDesign || ''} ${m.mexDesign || ''} ${m.itemName || ''} ${m.jpColor || ''} ${m.mexColor || ''} ${m.color || ''} ${m.jpSize || ''} ${m.mexSize || ''} ${m.size || ''}`.toLowerCase();
         return tokens.every(token => textTarget.includes(token));
       });
-      renderMasterSearchResults(filtered.slice(0, 15));
+      renderMasterSearchResults(filtered.slice(0, 15), filtered.length);
     }
 
-    function renderMasterSearchResults(list) {
+    function renderMasterSearchResults(list, totalMatchedCount = 0) {
       const container = document.getElementById('item-search-results');
+      if (!container) return;
+
       if (!list || list.length === 0) {
-        container.innerHTML = '<div class="text-center py-6 text-xs text-slate-400">該当する商品が見つかりません</div>';
+        const emptyMsg = (!state.masterList || state.masterList.length === 0)
+          ? '商品マスタが読み込まれていません。右上の「🔄」から商品マスタを更新してください。'
+          : '該当する商品が見つかりません';
+        container.innerHTML = `<div class="text-center py-6 text-xs text-slate-500 font-bold">${escapeHtml(emptyMsg)}</div>`;
         return;
       }
-      let html = '';
-      list.forEach(m => {
+
+      const countHeader = `<div class="text-[11px] text-slate-500 font-bold px-1">該当 ${toNum(totalMatchedCount)} 件（最大15件表示）</div>`;
+      const itemsHtml = list.map(m => {
         const code = m.itemCode || '';
         const name = getItemName(m);
         const color = getItemColor(m);
         const size = getItemSize(m);
-        html += `
-          <div onclick="selectMixedItem('${escapeAttr(code)}', '${escapeAttr(name)}', '${escapeAttr(color)}', '${escapeAttr(size)}')" class="p-3 bg-white border border-slate-200 hover:border-emerald-500 rounded-2xl shadow-sm cursor-pointer transition-all active:scale-[0.99] flex items-center justify-between gap-2">
+        return `
+          <div onclick="selectMixedItem('${escapeAttr(code)}', '${escapeAttr(name)}', '${escapeAttr(color)}', '${escapeAttr(size)}')" class="p-3 bg-white border border-slate-200 hover:border-emerald-500 rounded-2xl shadow-2xs cursor-pointer transition-all active:scale-[0.99] flex items-center justify-between gap-2">
             <div class="min-w-0">
               <span class="font-mono text-xs font-bold text-slate-500">${escapeHtml(code)}</span>
               <div class="font-black text-sm text-slate-900 truncate">${escapeHtml(name)}</div>
               <div class="text-xs text-slate-600">カラー: <strong class="text-slate-900">${escapeHtml(color)}</strong> ｜ サイズ: <strong class="text-slate-900">${escapeHtml(size)}</strong></div>
             </div>
-            <button class="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-xl shadow shrink-0">選択 ➔</button>
+            <button type="button" class="px-3 py-1.5 bg-emerald-600 text-white text-xs font-bold rounded-xl shadow-2xs shrink-0">選択 ➔</button>
           </div>
         `;
-      });
-      container.innerHTML = html;
+      }).join('');
+
+      container.innerHTML = countHeader + itemsHtml;
     }
 
     function selectMixedItem(code, name, color, size) {
-      if (!state.tempDiscData) {
-        state.tempDiscData = { reason: '商品違い', qty: 1, note: '', unregName: '' };
-      }
-      state.tempDiscData.targetItemCode = code;
-      state.tempDiscData.targetItemName = name;
-      state.tempDiscData.targetColor = color;
-      state.tempDiscData.targetSize = size;
+      const qtyInputVal = document.getElementById('disc-qty-input')?.value;
+      const qty = Math.max(1, toNum(qtyInputVal || 1));
+      const note = (document.getElementById('disc-note-input')?.value || '').trim();
 
-      document.getElementById('modal-item-search').classList.add('hidden');
-      openMixedQtyModal();
-    }
+      state.tempDiscData = {
+        reason: '商品違い',
+        qty: qty,
+        note: note,
+        targetItemCode: String(code || ''),
+        targetItemName: String(name || ''),
+        targetColor: String(color || ''),
+        targetSize: String(size || ''),
+        unregName: ''
+      };
 
-    function openMixedQtyModal() {
-      const d = state.tempDiscData || {};
-      document.getElementById('mixed-selected-item-card').innerHTML = `
-        <div class="text-[11px] font-bold text-emerald-800">選択中の別商品</div>
-        <div class="font-mono text-xs font-bold text-slate-500">${escapeHtml(d.targetItemCode || '-')}</div>
-        <div class="font-black text-sm text-slate-900">${escapeHtml(d.targetItemName || '-')}</div>
-        <div class="text-xs font-bold text-emerald-950 pt-0.5">
-          カラー: <span class="px-2 py-0.5 bg-white rounded border border-emerald-200">${escapeHtml(d.targetColor || '-')}</span>
-          ／ サイズ: <span class="px-2 py-0.5 bg-white rounded border border-emerald-200">${escapeHtml(d.targetSize || '-')}</span>
-        </div>
-      `;
-      document.getElementById('mixed-qty-input').value = d.qty || '1';
-      document.getElementById('mixed-note-input').value = d.note || '';
-      document.getElementById('modal-mixed-qty').classList.remove('hidden');
-    }
-
-    function reopenItemSearchFromMixedQty() {
-      document.getElementById('modal-mixed-qty').classList.add('hidden');
-      openItemSearchModal();
-    }
-
-    function confirmMixedItemDiscrepancy() {
-      if (!state.tempDiscData) return;
-      const qty = toNum(document.getElementById('mixed-qty-input').value);
-      if (!Number.isFinite(qty) || qty <= 0) {
-        alert('混入・別商品のカウント数量は1以上の数値を入力してください。');
-        return;
-      }
-      state.tempDiscData.qty = qty;
-      state.tempDiscData.note = document.getElementById('mixed-note-input').value.trim();
-      document.getElementById('modal-mixed-qty').classList.add('hidden');
+      closeItemSearchModal();
       saveCurrentDiscrepancy();
     }
 
     function saveCurrentDiscrepancy() {
-      const idx = state.activeDiscIndex;
-      if (idx === null || !state.tempDiscData) return;
+      const idx = state.activeDiscItemIndex;
+      if (idx === null || idx === undefined || !state.currentPlItems[idx]) return;
+      if (!state.tempDiscData) return;
 
-      state.inspectionResults[idx].hasException = true;
-      state.inspectionResults[idx].discrepancies.push(state.tempDiscData);
+      const cur = state.inspectionResults[idx] || {
+        actualQty: toNum(state.currentPlItems[idx].planQty),
+        hasException: false,
+        discrepancies: []
+      };
+      if (!Array.isArray(cur.discrepancies)) cur.discrepancies = [];
+      cur.discrepancies.push(state.tempDiscData);
+      cur.hasException = true;
 
-      state.activeDiscIndex = null;
+      state.inspectionResults[idx] = cur;
+      state.confirmedMap[idx] = true;
       state.tempDiscData = null;
-      renderInspectionCards();
+
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
 
-    function checkInspectionCompletion() {
-      const btn = document.getElementById('btn-goto-confirm');
-      if (!btn) return;
-      const confirmedIndices = getConfirmedIndices();
-      const unconfirmedIndices = getUnconfirmedIndices();
-
-      btn.disabled = false;
-      if (confirmedIndices.length === 0) {
-        btn.innerHTML = `<span>未タップ品目あり（${unconfirmedIndices.length}件）→ 確認して進む</span><span>➔</span>`;
-        btn.className = 'w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all shadow-md bg-amber-600 hover:bg-amber-500 text-white active:scale-[0.98]';
-      } else if (unconfirmedIndices.length > 0) {
-        btn.innerHTML = `<span>途中送信プレビューへ（済${confirmedIndices.length} / 未${unconfirmedIndices.length}）</span><span>➔</span>`;
-        btn.className = 'w-full py-3.5 rounded-2xl font-black text-sm flex items-center justify-center gap-2 transition-all shadow-md bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.98]';
-      } else {
-        btn.innerHTML = '<span>送信前の最終確認プレビューへ</span><span>➔</span>';
-        btn.className = 'w-full py-3.5 rounded-2xl font-black text-sm sm:text-base flex items-center justify-center gap-2 transition-all shadow-md bg-emerald-600 hover:bg-emerald-500 text-white active:scale-[0.98]';
-      }
+    function removeDiscrepancy(itemIdx, discIdx) {
+      const cur = state.inspectionResults[itemIdx];
+      if (!cur || !Array.isArray(cur.discrepancies)) return;
+      cur.discrepancies.splice(discIdx, 1);
+      cur.hasException = cur.discrepancies.length > 0;
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
-
-    function confirmUnconfirmedWarning() {
-      const unconfirmedIndices = getUnconfirmedIndices();
-      if (unconfirmedIndices.length === 0) return true;
-      return confirm(
-        '商品名、カラー、サイズ、数量がタップ確認されていない品目があります。未作業の商品のまま送信しますか？'
-      );
-    }
-
-    function goToConfirmScreen() {
-      const confirmedIndices = getConfirmedIndices();
-      const unconfirmedIndices = getUnconfirmedIndices();
-
-      if (confirmedIndices.length === 0) {
-        alert('タップ確認が完了している品目がありません。少なくとも1品目は商品名・カラー・サイズ・PL予定数をタップ確認してください。');
-        return;
-      }
-
-      if (unconfirmedIndices.length > 0 && !confirmUnconfirmedWarning()) {
-        return;
-      }
-
-      document.getElementById('confirm-pl-sub').innerText =
-        `PL - ${state.activePlNo} の送信対象（${confirmedIndices.length}品目）${unconfirmedIndices.length > 0 ? ` ／ 未タップ残し: ${unconfirmedIndices.length}品目` : ''}`;
-
-      const container = document.getElementById('confirm-items-container');
-      let html = '';
-
-      confirmedIndices.forEach(idx => {
-        const item = state.currentPlItems[idx];
-        const res = state.inspectionResults[idx];
-        const actualNum = toNum(res.actualQty);
-        let discHtml = '';
-        let extraSum = 0;
-        if (res.hasException && (res.discrepancies || []).length > 0) {
-          res.discrepancies.forEach(d => {
-            extraSum += toNum(d.qty);
-            discHtml += `<div class="text-amber-800 font-bold mt-1 bg-amber-50 p-1.5 rounded border border-amber-200">⚠️ ${formatDiscrepancyDetail(d)}</div>`;
-          });
-        }
-        const totalFinal = actualNum + extraSum;
-
-        html += `
-          <div class="bg-white border border-slate-200 rounded-2xl p-3 shadow-sm space-y-1 text-xs">
-            <div class="flex items-center justify-between">
-              <span class="font-mono text-slate-500">行#${toNum(item.plLineIndex ?? idx) + 1} ${escapeHtml(item.itemCode || 'コードなし')}</span>
-              <span class="font-bold ${res.hasException ? 'text-amber-600' : 'text-emerald-600'}">${res.hasException ? '⚠️ 差異あり' : '✓ 一致'}</span>
-            </div>
-            <div class="font-black text-slate-900 text-sm">${escapeHtml(getItemName(item))}</div>
-            <div class="text-slate-700 font-bold">カラー: <span class="text-slate-900">${escapeHtml(getItemColor(item))}</span> ｜ サイズ: <span class="text-rose-700">${escapeHtml(getItemSize(item))}</span></div>
-            ${discHtml}
-            <div class="flex justify-between font-mono pt-1 border-t border-slate-100 mt-1">
-              <span>PL予定: ${toNum(item.planQty)} / 実数: ${actualNum} / 差異追加: ${extraSum}</span>
-              <span class="font-bold text-emerald-700">合計: ${totalFinal}点</span>
-            </div>
-          </div>
-        `;
-      });
-
-      if (unconfirmedIndices.length > 0) {
-        const unworkedListHtml = unconfirmedIndices.map(idx => {
-          const it = state.currentPlItems[idx];
-          return `<div class="text-[11px] text-rose-900 font-bold">・行#${toNum(it.plLineIndex ?? idx) + 1} ${escapeHtml(getItemName(it))} (${escapeHtml(getItemColor(it))} / ${escapeHtml(getItemSize(it))}) 予定:${toNum(it.planQty)}</div>`;
-        }).join('');
-
-        html += `
-          <div class="bg-rose-50 border border-rose-300 rounded-2xl p-3 space-y-1 text-xs">
-            <div class="font-black text-rose-900">⏳ 今回の送信から除外し、PLの「未作業品目」に残す品目（${unconfirmedIndices.length}件）:</div>
-            ${unworkedListHtml}
-          </div>
-        `;
-      }
-
-      container.innerHTML = html;
-      saveCurrentDraft();
-      switchView('view-confirm');
-    }
-
-    function backToInspectionScreen() { switchView('view-inspecting'); }
 
     function openSubmitConfirmModal() {
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
-
       const confirmedIndices = getConfirmedIndices();
       const unconfirmedIndices = getUnconfirmedIndices();
-
       if (confirmedIndices.length === 0) {
-        alert('送信対象のタップ確認済み品目がありません。');
+        alert('送信対象のタップ確認済み品目がありません。先に品目を「確認」してください。');
         return;
       }
 
-      if (unconfirmedIndices.length > 0 && !confirmUnconfirmedWarning()) {
-        return;
-      }
-
-      const inspectorName = document.getElementById('inspector-name-input').value.trim() || '未記入';
-      document.getElementById('submit-modal-meta').innerText =
-        `PL番号: ${state.activePlNo} ／ 作業責任者: ${inspectorName} ／ 送信対象: ${confirmedIndices.length} 品目` +
-        (unconfirmedIndices.length > 0 ? ` ／ 未作業残し: ${unconfirmedIndices.length} 品目` : '');
-
-      const unconfBanner = document.getElementById('submit-modal-unconfirmed-banner');
-      if (unconfirmedIndices.length > 0) {
-        unconfBanner.classList.remove('hidden');
-      } else {
-        unconfBanner.classList.add('hidden');
-      }
-
-      const reeditBanner = document.getElementById('submit-modal-reedit-banner');
-      if (state.isReeditingCompletedPl || isPlAlreadySentToday(state.activePlNo)) {
-        reeditBanner.classList.remove('hidden');
-      } else {
-        reeditBanner.classList.add('hidden');
-      }
-
-      const body = document.getElementById('submit-modal-items-body');
-      let html = '';
-      let grandTotal = 0;
-
-      confirmedIndices.forEach(idx => {
-        const item = state.currentPlItems[idx];
-        const res = state.inspectionResults[idx];
-        const actualNum = toNum(res.actualQty);
-        let extraSum = 0;
-        let diffLines = '';
-
-        if (res.hasException && (res.discrepancies || []).length > 0) {
-          res.discrepancies.forEach(d => {
-            extraSum += toNum(d.qty);
-            diffLines += `<div class="text-[11px] text-amber-800 font-bold mt-1 bg-amber-50 px-2 py-1 rounded border border-amber-200">└ ${formatDiscrepancyDetail(d)}</div>`;
-          });
-        }
-
-        const itemTotal = actualNum + extraSum;
-        grandTotal += itemTotal;
-
-        html += `
-          <div class="bg-white border border-slate-200 rounded-2xl p-3 space-y-1 text-xs shadow-sm">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-mono text-slate-500">行#${toNum(item.plLineIndex ?? idx) + 1} ${escapeHtml(item.itemCode || '-')}</span>
-              <span class="font-bold ${res.hasException ? 'text-amber-700' : 'text-emerald-700'}">${res.hasException ? '⚠️ 差異あり' : '✓ 一致'}</span>
-            </div>
-            <div class="font-black text-sm text-slate-900">${escapeHtml(getItemName(item))}</div>
-            <div class="flex items-center gap-3 text-xs font-bold text-slate-800 bg-slate-50 px-2.5 py-1.5 rounded-xl border border-slate-200">
-              <span>🎨 カラー: <strong class="text-slate-950">${escapeHtml(getItemColor(item))}</strong></span>
-              <span>📏 サイズ: <strong class="text-rose-700">${escapeHtml(getItemSize(item))}</strong></span>
-            </div>
-            ${diffLines}
-            <div class="flex items-center justify-between font-mono pt-1 border-t border-slate-100">
-              <span class="text-slate-600">予定: ${toNum(item.planQty)} / 実数: ${actualNum}</span>
-              <span class="font-black text-sm text-emerald-700">合計: ${itemTotal}点</span>
-            </div>
-          </div>
+      const inspectorName = (document.getElementById('inspector-name-input')?.value || '').trim() || '未記入';
+      const summaryEl = document.getElementById('submit-confirm-summary');
+      if (summaryEl) {
+        summaryEl.innerHTML = `
+          <div>PL番号: <span class="font-black text-slate-900">PL:${escapeHtml(state.activePlNo)}</span></div>
+          <div>作業者: <span class="font-black text-slate-900">${escapeHtml(inspectorName)}</span></div>
+          <div>送信対象品目: <span class="font-black text-emerald-700 tabular-nums">${confirmedIndices.length} 品目</span></div>
+          <div>未確認残品目: <span class="font-black text-amber-700 tabular-nums">${unconfirmedIndices.length} 品目</span></div>
         `;
-      });
+      }
 
-      html += `
-        <div class="bg-emerald-50 border border-emerald-300 rounded-2xl p-3 flex items-center justify-between text-xs font-black text-emerald-950">
-          <span>今回の送信 合計点数（${confirmedIndices.length}品目）</span>
-          <span class="font-mono text-base text-emerald-700">${grandTotal} 点</span>
-        </div>
-      `;
-
-      body.innerHTML = html;
-      document.getElementById('modal-submit-confirm').classList.remove('hidden');
+      resetSubmittingState();
+      const modal = document.getElementById('modal-submit-confirm');
+      if (modal) modal.classList.remove('hidden');
     }
 
     function closeSubmitConfirmModal() {
-      if (state.isSubmitting) return;
-      document.getElementById('modal-submit-confirm').classList.add('hidden');
-    }
-
-    function setSubmitButtonBusy(busy) {
-      state.isSubmitting = busy;
-      const btn = document.getElementById('btn-confirm-and-send');
-      const openBtn = document.getElementById('btn-open-submit-modal');
-      if (btn) {
-        btn.disabled = busy;
-        if (busy) {
-          btn.innerText = '送信中...（二重送信防止中）';
-          btn.className = 'flex-1 py-3 px-4 bg-slate-400 text-white font-black text-xs sm:text-sm rounded-xl cursor-not-allowed';
-        } else {
-          btn.innerText = '間違いないので送信する 🚀';
-          btn.className = 'flex-1 py-3 px-4 bg-emerald-600 hover:bg-emerald-500 text-white font-black text-xs sm:text-sm rounded-xl shadow active:scale-98 transition-all';
-        }
-      }
-      if (openBtn) {
-        openBtn.disabled = busy;
-      }
+      const modal = document.getElementById('modal-submit-confirm');
+      if (modal) modal.classList.add('hidden');
     }
 
     async function submitInspectionData() {
       if (state.isSubmitting) return;
-      if (!state.gasUrl) { alert('設定画面からGAS URLを入力してください'); openSettingsModal(); return; }
+      if (!state.gasUrl) {
+        alert('設定画面からGAS URLを入力してください');
+        if (typeof openSettingsModal === 'function') openSettingsModal();
+        return;
+      }
 
-      const confirmedIndices = getConfirmedIndices();
-      const unconfirmedIndices = getUnconfirmedIndices();
+      const confirmedIndices = typeof getConfirmedIndices === 'function' ? getConfirmedIndices() : [];
+      const unconfirmedIndices = typeof getUnconfirmedIndices === 'function' ? getUnconfirmedIndices() : [];
 
       if (confirmedIndices.length === 0) {
         alert('送信対象のタップ確認済み品目がありません。');
         return;
       }
 
-      const inspectorName = document.getElementById('inspector-name-input').value.trim() || '未記入';
+      const inspectorName = (document.getElementById('inspector-name-input')?.value || '').trim() || '未記入';
+      try {
+        localStorage.setItem(STORAGE_KEYS.INSPECTOR_NAME, inspectorName);
+      } catch (e) {}
+
       const isPartialSubmit = unconfirmedIndices.length > 0;
-      const alreadySent = Boolean(state.isReeditingCompletedPl || isPlAlreadySentToday(state.activePlNo));
+      const alreadySent = Boolean(
+        state.isReeditingCompletedPl ||
+        (typeof isPlAlreadySentToday === 'function' && isPlAlreadySentToday(state.activePlNo))
+      );
 
       const payload = {
         action: 'submitInspection',
@@ -1855,7 +1288,7 @@
         isReedit: alreadySent,
         isPartialSubmit: isPartialSubmit,
         items: confirmedIndices.map(idx => {
-          const item = state.currentPlItems[idx];
+          const item = state.currentPlItems[idx] || {};
           const res = state.inspectionResults[idx] || {};
           const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
           const hasItemMismatch = discList.some(d => d && d.reason === '商品違い');
@@ -1864,13 +1297,13 @@
 
           return {
             plLineIndex: toNum(item.plLineIndex ?? idx),
-            itemCode: item.itemCode,
-            mexDesign: item.mexDesign,
-            mexColor: item.mexColor,
-            mexSize: item.mexSize,
-            jpDesign: item.jpDesign,
-            jpColor: item.jpColor,
-            jpSize: item.jpSize,
+            itemCode: item.itemCode || '',
+            mexDesign: item.mexDesign || '',
+            mexColor: item.mexColor || '',
+            mexSize: item.mexSize || '',
+            jpDesign: item.jpDesign || '',
+            jpColor: item.jpColor || '',
+            jpSize: item.jpSize || '',
             planQty: toNum(item.planQty),
             actualQty: toNum(res.actualQty),
             hasException: Boolean(res.hasException || discList.length > 0),
@@ -1883,44 +1316,189 @@
       };
 
       const remainingUnworkedSnapshots = unconfirmedIndices.map(idx =>
-        buildUnworkedItemSnapshot(state.currentPlItems[idx], idx, state.inspectionResults[idx])
-      );
+        typeof buildUnworkedItemSnapshot === 'function'
+          ? buildUnworkedItemSnapshot(state.currentPlItems[idx], idx, state.inspectionResults[idx])
+          : null
+      ).filter(Boolean);
 
-      setSubmitButtonBusy(true);
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+      state.isSubmitting = true;
+      if (typeof setSubmitButtonBusy === 'function') {
+        setSubmitButtonBusy(true);
+      }
+
       try {
         const res = await fetch(state.gasUrl, {
           method: 'POST',
-          body: JSON.stringify(payload)
+          body: JSON.stringify(payload),
+          signal: controller.signal
         });
-        const json = await parseJsonSafely(res);
-        if (json.status === 'success') {
-          saveInspectionHistory(payload);
-          saveUnworkedItemsForPl(state.activePlNo, remainingUnworkedSnapshots);
-          clearDraftForPl(state.activePlNo);
-          state.isReeditingCompletedPl = remainingUnworkedSnapshots.length > 0 || alreadySent;
-          state.isSubmitting = false;
-          closeSubmitConfirmModal();
+        const json = typeof parseJsonSafely === 'function' ? await parseJsonSafely(res) : await res.json();
 
-          if (remainingUnworkedSnapshots.length > 0) {
-            alert(
-              `確認済みの ${confirmedIndices.length} 品目を送信しました。\n` +
-              `未タップの ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
-            );
-          } else {
-            alert('検品データを保存し、差異確認シートを更新しました！');
+        clearTimeout(timeoutId);
+        resetSubmittingState();
+
+        if (json && json.status === 'success') {
+          if (typeof saveInspectionHistory === 'function') saveInspectionHistory(payload);
+          if (typeof saveUnworkedItemsForPl === 'function') saveUnworkedItemsForPl(state.activePlNo, remainingUnworkedSnapshots);
+          if (typeof clearDraftForPl === 'function') clearDraftForPl(state.activePlNo);
+          state.isReeditingCompletedPl = remainingUnworkedSnapshots.length > 0 || alreadySent;
+
+          if (typeof closeSubmitConfirmModal === 'function') {
+            closeSubmitConfirmModal();
+          }
+          if (typeof switchView === 'function') {
+            switchView('view-pl-entry');
           }
 
-          switchView('view-pl-entry');
-          refreshPLDataFromGas(true);
+          const completeMsg = remainingUnworkedSnapshots.length > 0
+            ? `確認済みの ${confirmedIndices.length} 品目を送信しました。\n未タップの ${remainingUnworkedSnapshots.length} 品目は PL:${state.activePlNo} の「未作業品目」として残しています。`
+            : '検品データを保存し、差異確認シートを更新しました！';
+
+          setTimeout(() => {
+            alert(completeMsg);
+            if (typeof refreshPLDataFromGas === 'function') {
+              refreshPLDataFromGas(true);
+            }
+          }, 30);
         } else {
-          alert('保存エラー: ' + (json.message || '不明なエラー'));
+          alert('保存エラー: ' + ((json && json.message) || '不明なエラー'));
         }
       } catch (err) {
-        alert('送信エラー: ' + err.message);
+        clearTimeout(timeoutId);
+        if (err && err.name === 'AbortError') {
+          alert('応答待ちがタイムアウトしました（30秒）。スプレッドシートへの反映状況を確認してください。');
+        } else {
+          alert('送信エラー: ' + (err && err.message ? err.message : String(err)));
+        }
       } finally {
-        setSubmitButtonBusy(false);
+        clearTimeout(timeoutId);
+        resetSubmittingState();
       }
     }
+
+    function openSettingsModal() {
+      const inp = document.getElementById('setting-gas-url-input');
+      if (inp) inp.value = state.gasUrl || '';
+      document.getElementById('modal-settings')?.classList.remove('hidden');
+    }
+
+    function closeSettingsModal() {
+      document.getElementById('modal-settings')?.classList.add('hidden');
+    }
+
+    async function saveSettingsFromModal() {
+      const inp = document.getElementById('setting-gas-url-input');
+      const nextUrl = String(inp?.value || '').trim();
+      state.gasUrl = nextUrl;
+      try {
+        localStorage.setItem(STORAGE_KEYS.GAS_URL, nextUrl);
+      } catch (e) {}
+      closeSettingsModal();
+      if (nextUrl) {
+        await refreshAllMasterAndPL(true);
+      }
+    }
+
+    function openHistoryModal() {
+      const list = getTodayHistory();
+      const container = document.getElementById('history-list-container');
+      if (container) {
+        if (list.length === 0) {
+          container.innerHTML = '<div class="text-center py-6 text-slate-400 font-bold">本日の送信履歴はありません</div>';
+        } else {
+          container.innerHTML = list.map(h => `
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-2">
+              <div>
+                <div class="font-black text-slate-900">PL:${escapeHtml(h.plNo)} <span class="text-slate-500 font-bold">(${escapeHtml(h.inspectorName)})</span></div>
+                <div class="text-slate-500 font-bold tabular-nums">${h.itemCount}品目 / 実績 ${h.totalActual}個${h.isPartialSubmit ? '（途中送信）' : ''}</div>
+              </div>
+              <div class="text-slate-400 font-bold tabular-nums">${escapeHtml(h.time)}</div>
+            </div>
+          `).join('');
+        }
+      }
+      document.getElementById('modal-history')?.classList.remove('hidden');
+    }
+
+    function closeHistoryModal() {
+      document.getElementById('modal-history')?.classList.add('hidden');
+    }
+
+    function openImportModal() {
+      document.getElementById('modal-import')?.classList.remove('hidden');
+    }
+
+    function closeImportModal() {
+      document.getElementById('modal-import')?.classList.add('hidden');
+    }
+
+    async function triggerUpdateDiffSheetFromModal() {
+      if (!state.gasUrl) {
+        alert('設定画面からGAS URLを入力してください。');
+        return;
+      }
+      try {
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'updateDiffSheet' })
+        });
+        const json = await parseJsonSafely(res);
+        alert((json && json.message) || '差異確認シートを更新しました。');
+        closeImportModal();
+      } catch (err) {
+        alert('更新エラー: ' + (err?.message || err));
+      }
+    }
+
+    async function triggerPurgePLFromModal() {
+      if (!state.gasUrl) {
+        alert('設定画面からGAS URLを入力してください。');
+        return;
+      }
+      if (!confirm('PL取込シートのデータを削除しますか？')) return;
+      try {
+        const res = await fetch(state.gasUrl, {
+          method: 'POST',
+          body: JSON.stringify({ action: 'purgeAllPL' })
+        });
+        const json = await parseJsonSafely(res);
+        alert((json && json.message) || '削除が完了しました。');
+        closeImportModal();
+        await refreshPLDataFromGas(true);
+      } catch (err) {
+        alert('削除エラー: ' + (err?.message || err));
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      lucide.createIcons();
+      updateHeaderHistoryCount();
+      updateKeypadDisplay();
+
+      const savedInspector = localStorage.getItem(STORAGE_KEYS.INSPECTOR_NAME);
+      const inspectorInput = document.getElementById('inspector-name-input');
+      if (inspectorInput && savedInspector) {
+        inspectorInput.value = savedInspector;
+      }
+
+      try {
+        const cachedMaster = localStorage.getItem(STORAGE_KEYS.MASTER_CACHE);
+        if (cachedMaster) {
+          const parsed = JSON.parse(cachedMaster);
+          if (Array.isArray(parsed)) {
+            state.masterList = parsed;
+            updateMasterStatusText();
+          }
+        }
+      } catch (e) {}
+
+      if (state.gasUrl) {
+        await refreshAllMasterAndPL(false);
+      }
+    });
   </script>
 </body>
 </html>
