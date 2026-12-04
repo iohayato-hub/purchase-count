@@ -174,13 +174,20 @@
             </div>
           </div>
 
-          <div class="flex items-center gap-2 w-full sm:w-auto">
-            <input type="text" id="inspector-name-input" placeholder="作業者氏名" class="flex-1 sm:w-40 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:border-emerald-500" />
+          <div class="flex items-center gap-2 w-full sm:w-auto flex-wrap">
+            <button type="button" id="btn-toggle-show-sent" onclick="toggleShowSentItems()" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition">
+              送信済も表示: OFF
+            </button>
+            <input type="text" id="inspector-name-input" placeholder="作業者氏名" class="flex-1 sm:w-36 px-3 py-2 rounded-xl border border-slate-300 text-xs font-bold focus:outline-none focus:border-emerald-500" />
             <button type="button" onclick="openSubmitConfirmModal()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black shadow-2xs transition shrink-0">
               送信確認へ
             </button>
           </div>
         </div>
+
+        <p class="text-[11px] font-bold text-slate-500">
+          ※ 商品名・カラー／サイズ・予定数量のエリアをタップして確認すると、実績数・差異・確認ボタンが操作可能になります。
+        </p>
 
         <div id="unworked-items-banner" class="hidden p-3 rounded-xl bg-amber-50 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
           <div class="text-xs font-bold text-amber-900">
@@ -388,7 +395,9 @@
       activePlNo: '',
       currentPlItems: [],
       inspectionResults: {},
+      unlockedMap: {},
       confirmedMap: {},
+      showSentItems: false,
       activeDiscItemIndex: null,
       tempDiscData: null,
       isReeditingCompletedPl: false,
@@ -681,7 +690,6 @@
       safeSetStorage(getSentIndicesStorageKey(plNo), JSON.stringify(Array.from(prev)));
     }
 
-    // PLごとの検品状態（未検品 / 一部未検品 / 検品済）を3段階で判定
     function getPlStatusInfo(pl) {
       const plNo = String(pl?.plNo || '');
       const totalLines = toNum(pl?.totalLines);
@@ -733,6 +741,7 @@
       if (!plNo) return;
       safeSetStorage(getDraftStorageKey(plNo), JSON.stringify({
         inspectionResults: state.inspectionResults,
+        unlockedMap: state.unlockedMap,
         confirmedMap: state.confirmedMap
       }));
     }
@@ -889,6 +898,24 @@
       }).join('');
     }
 
+    function updateShowSentToggleButton() {
+      const btn = document.getElementById('btn-toggle-show-sent');
+      if (!btn) return;
+      if (state.showSentItems) {
+        btn.textContent = '送信済も表示: ON';
+        btn.className = 'px-3 py-2 rounded-xl bg-sky-100 hover:bg-sky-200 border border-sky-300 text-xs font-black text-sky-900 transition';
+      } else {
+        btn.textContent = '送信済も表示: OFF';
+        btn.className = 'px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 transition';
+      }
+    }
+
+    function toggleShowSentItems() {
+      state.showSentItems = !state.showSentItems;
+      updateShowSentToggleButton();
+      renderInspectionItems();
+    }
+
     async function openPLInspection(plNo) {
       const cleanPlNo = String(plNo || '').trim();
       if (!cleanPlNo) return;
@@ -919,7 +946,9 @@
           plLineIndex: toNum(it?.plLineIndex ?? idx)
         }));
         state.inspectionResults = {};
+        state.unlockedMap = {};
         state.confirmedMap = {};
+        state.showSentItems = false;
         state.isReeditingCompletedPl = isPlAlreadySentToday(cleanPlNo);
 
         state.currentPlItems.forEach((item, idx) => {
@@ -928,6 +957,7 @@
             hasException: false,
             discrepancies: []
           };
+          state.unlockedMap[idx] = false;
           state.confirmedMap[idx] = false;
         });
 
@@ -937,6 +967,14 @@
             const idx = Number(k);
             if (Number.isFinite(idx) && state.inspectionResults[idx]) {
               state.inspectionResults[idx] = draft.inspectionResults[idx];
+            }
+          });
+        }
+        if (draft && draft.unlockedMap) {
+          Object.keys(draft.unlockedMap).forEach(k => {
+            const idx = Number(k);
+            if (Number.isFinite(idx) && idx in state.unlockedMap) {
+              state.unlockedMap[idx] = Boolean(draft.unlockedMap[idx]);
             }
           });
         }
@@ -962,6 +1000,7 @@
           badge.className = `px-2 py-0.5 rounded-full text-[11px] font-black ${st.badgeClass}`;
         }
 
+        updateShowSentToggleButton();
         renderInspectionItems();
         switchView('view-inspection');
       } catch (err) {
@@ -997,6 +1036,24 @@
       }
     }
 
+    // 商品名・カラー／サイズ・予定数量をタップして確認・ロック解除
+    function unlockItemForInspection(idx) {
+      const item = state.currentPlItems[idx];
+      if (!item) return;
+      if (!state.inspectionResults[idx]) {
+        state.inspectionResults[idx] = {
+          actualQty: toNum(item.planQty),
+          hasException: false,
+          discrepancies: []
+        };
+      }
+      if (!state.unlockedMap[idx]) {
+        state.unlockedMap[idx] = true;
+        saveDraftForPl(state.activePlNo);
+        renderInspectionItems();
+      }
+    }
+
     function renderInspectionItems() {
       const container = document.getElementById('inspection-items-container');
       const progressSub = document.getElementById('inspection-progress-sub');
@@ -1004,13 +1061,26 @@
       const bannerText = document.getElementById('unworked-items-count-text');
       if (!container) return;
 
-      const total = state.currentPlItems.length;
-      const confirmed = getConfirmedIndices().length;
+      const sentLineSet = new Set(getSentLineIndicesForPl(state.activePlNo));
+      const savedUnworked = getUnworkedItemsForPl(state.activePlNo);
+      const hasRemainingWork = savedUnworked.length > 0 || (sentLineSet.size > 0 && sentLineSet.size < state.currentPlItems.length);
+
+      const visibleEntries = state.currentPlItems
+        .map((item, idx) => ({ item, idx, lineIdx: toNum(item?.plLineIndex ?? idx) }))
+        .filter(entry => {
+          if (state.showSentItems) return true;
+          if (hasRemainingWork) {
+            return !sentLineSet.has(entry.lineIdx);
+          }
+          return true;
+        });
+
+      const total = visibleEntries.length;
+      const confirmed = visibleEntries.filter(e => Boolean(state.confirmedMap[e.idx])).length;
       if (progressSub) {
         progressSub.textContent = `確認済み ${confirmed} / ${total} 品目`;
       }
 
-      const savedUnworked = getUnworkedItemsForPl(state.activePlNo);
       if (banner && bannerText) {
         if (savedUnworked.length > 0) {
           banner.classList.remove('hidden');
@@ -1020,14 +1090,29 @@
         }
       }
 
-      container.innerHTML = state.currentPlItems.map((item, idx) => {
+      if (visibleEntries.length === 0) {
+        container.innerHTML = '<div class="bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs font-bold text-slate-600">表示対象の未送信品目はありません。修正する場合は右上の「送信済も表示: OFF」をタップしてください。</div>';
+        return;
+      }
+
+      container.innerHTML = visibleEntries.map(({ item, idx, lineIdx }) => {
         const res = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
+        const isUnlocked = Boolean(state.unlockedMap[idx]);
         const isConfirmed = Boolean(state.confirmedMap[idx]);
+        const isAlreadySent = sentLineSet.has(lineIdx);
         const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
         const discTotal = discList.reduce((s, d) => s + toNum(d?.qty), 0);
         const totalPreviewQty = toNum(res.actualQty) + discTotal;
         const planQty = toNum(item.planQty);
         const hasDiff = discList.length > 0 || totalPreviewQty !== planQty;
+
+        const statusBadge = isAlreadySent
+          ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-sky-100 text-sky-700">送信済</span>'
+          : (isConfirmed
+              ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${hasDiff ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${hasDiff ? '確認済（差異あり）' : '確認済'}</span>`
+              : (isUnlocked
+                  ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-100 text-amber-800">確認中（入力可）</span>'
+                  : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600">未確認（要タップ）</span>'));
 
         const discChipsHtml = discList.map((d, dIdx) => {
           const targetDesc = d.targetItemCode
@@ -1041,14 +1126,17 @@
           `;
         }).join('');
 
+        const disabledAttr = isUnlocked ? '' : 'disabled';
+        const disabledClass = isUnlocked ? '' : 'opacity-45 cursor-not-allowed';
+
         return `
-          <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/20' : 'border-emerald-300 bg-emerald-50/20') : 'border-slate-200'} p-4 space-y-3 shadow-2xs">
-            <div class="flex items-start justify-between gap-2">
+          <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/20' : 'border-emerald-300 bg-emerald-50/20') : (isUnlocked ? 'border-amber-300' : 'border-slate-200')} p-4 space-y-3 shadow-2xs">
+            <div onclick="unlockItemForInspection(${idx})" role="button" tabindex="0" class="flex items-start justify-between gap-2 cursor-pointer select-none rounded-xl -m-1 p-1 hover:bg-slate-50/80 transition">
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
-                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${toNum(item.plLineIndex ?? idx) + 1}</span>
-                  ${isConfirmed ? `<span class="px-2 py-0.5 rounded-full text-[10px] font-black ${hasDiff ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'}">${hasDiff ? '確認済（差異あり）' : '確認済'}</span>` : '<span class="px-2 py-0.5 rounded-full text-[10px] font-black bg-slate-100 text-slate-600">未確認</span>'}
+                  <span class="text-xs font-bold text-slate-400 tabular-nums">#${lineIdx + 1}</span>
+                  ${statusBadge}
                 </div>
                 <h3 class="text-base font-black text-slate-900 mt-1">${escapeHtml(item.jpDesign || item.mexDesign || '-')}</h3>
                 <p class="text-xs text-slate-600 font-bold">
@@ -1065,19 +1153,19 @@
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
               <div class="flex items-center gap-2">
-                <button type="button" onclick="adjustActualQty(${idx}, -1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base">-1</button>
+                <button type="button" ${disabledAttr} onclick="adjustActualQty(${idx}, -1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base ${disabledClass}">-1</button>
                 <div class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-center min-w-[92px]">
                   <div class="text-[10px] font-bold text-slate-400">実績（合計）</div>
                   <div class="text-base font-black tabular-nums ${totalPreviewQty !== planQty ? 'text-rose-600' : 'text-slate-900'}">${totalPreviewQty}</div>
                 </div>
-                <button type="button" onclick="adjustActualQty(${idx}, 1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base">+1</button>
+                <button type="button" ${disabledAttr} onclick="adjustActualQty(${idx}, 1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base ${disabledClass}">+1</button>
               </div>
 
               <div class="flex items-center gap-2">
-                <button type="button" onclick="openDiscrepancyModal(${idx})" class="px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-black text-amber-900 transition">
+                <button type="button" ${disabledAttr} onclick="openDiscrepancyModal(${idx})" class="px-3 py-2.5 rounded-xl bg-amber-50 hover:bg-amber-100 border border-amber-200 text-xs font-black text-amber-900 transition ${disabledClass}">
                   差異あり
                 </button>
-                <button type="button" onclick="toggleConfirmItem(${idx})" class="px-4 py-2.5 rounded-xl text-xs font-black transition ${isConfirmed ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'}">
+                <button type="button" ${disabledAttr} onclick="toggleConfirmItem(${idx})" class="px-4 py-2.5 rounded-xl text-xs font-black transition ${disabledClass} ${isConfirmed ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-slate-900 hover:bg-slate-800 text-white'}">
                   ${isConfirmed ? '確認済 ✓' : '確認'}
                 </button>
               </div>
@@ -1090,6 +1178,7 @@
     }
 
     function adjustActualQty(idx, delta) {
+      if (!state.unlockedMap[idx]) return;
       const item = state.currentPlItems[idx];
       if (!item) return;
       const cur = state.inspectionResults[idx] || { actualQty: toNum(item.planQty), hasException: false, discrepancies: [] };
@@ -1102,6 +1191,7 @@
     }
 
     function toggleConfirmItem(idx) {
+      if (!state.unlockedMap[idx]) return;
       const item = state.currentPlItems[idx];
       if (!item) return;
       if (!state.inspectionResults[idx]) {
@@ -1117,6 +1207,7 @@
     }
 
     function openDiscrepancyModal(idx) {
+      if (!state.unlockedMap[idx]) return;
       state.activeDiscItemIndex = idx;
       state.tempDiscData = null;
       const item = state.currentPlItems[idx] || {};
@@ -1318,6 +1409,7 @@
       cur.hasException = true;
 
       state.inspectionResults[idx] = cur;
+      state.unlockedMap[idx] = true;
       state.confirmedMap[idx] = true;
       state.tempDiscData = null;
 
@@ -1338,7 +1430,7 @@
       const confirmedIndices = getConfirmedIndices();
       const unconfirmedIndices = getUnconfirmedIndices();
       if (confirmedIndices.length === 0) {
-        alert('送信対象のタップ確認済み品目がありません。先に品目を「確認」してください。');
+        alert('送信対象のタップ確認済み品目がありません。先に品目をタップして「確認」してください。');
         return;
       }
 
