@@ -491,6 +491,44 @@
       return String(m?.jpSize || m?.mexSize || m?.size || '-').trim();
     }
 
+    // 商品コード空欄対応ヘルパー
+    function getDisplayItemCode(item) {
+      const code = String(item?.itemCode ?? '').trim();
+      return code || '（コード未設定）';
+    }
+
+    function getEffectiveItemKey(item, idx) {
+      const code = String(item?.itemCode ?? '').trim();
+      const lineIdx = toNum(item?.plLineIndex ?? idx);
+      const name = String(item?.jpDesign || item?.mexDesign || item?.itemName || '').trim();
+      const color = String(item?.jpColor || item?.mexColor || '').trim();
+      const size = String(item?.jpSize || item?.mexSize || '').trim();
+      if (code) {
+        return `${code}__L${lineIdx}`;
+      }
+      return `UNCODE__L${lineIdx}__${name}__${color}__${size}`;
+    }
+
+    function calcItemDiffSummary(item, res) {
+      const planQty = toNum(item?.planQty);
+      const actualQty = toNum(res?.actualQty ?? planQty);
+      const discList = Array.isArray(res?.discrepancies) ? res.discrepancies : [];
+      const discTotalQty = discList.reduce((sum, d) => sum + toNum(d?.qty), 0);
+      const totalPreviewQty = actualQty + discTotalQty;
+      const qtyDiff = actualQty - planQty;
+      const hasDiff = qtyDiff !== 0 || discList.length > 0 || discTotalQty !== 0 || Boolean(res?.hasException);
+
+      return {
+        planQty,
+        actualQty,
+        discList,
+        discTotalQty,
+        totalPreviewQty,
+        qtyDiff,
+        hasDiff
+      };
+    }
+
     async function parseJsonSafely(res) {
       const text = await res.text();
       try {
@@ -673,7 +711,8 @@
     function buildUnworkedItemSnapshot(item, idx, res) {
       return {
         plLineIndex: toNum(item?.plLineIndex ?? idx),
-        itemCode: item?.itemCode || '',
+        effectiveKey: getEffectiveItemKey(item, idx),
+        itemCode: String(item?.itemCode ?? '').trim(),
         mexDesign: item?.mexDesign || '',
         mexColor: item?.mexColor || '',
         mexSize: item?.mexSize || '',
@@ -993,6 +1032,7 @@
         state.activePlNo = cleanPlNo;
         state.currentPlItems = details.map((it, idx) => ({
           ...it,
+          itemCode: String(it?.itemCode ?? '').trim(),
           plLineIndex: toNum(it?.plLineIndex ?? idx)
         }));
         state.inspectionResults = {};
@@ -1161,11 +1201,19 @@
         const isUnlocked = isAllThreeTapped(idx);
         const isConfirmed = Boolean(state.confirmedMap[idx]);
         const isAlreadySent = sentLineSet.has(lineIdx);
-        const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
-        const discTotal = discList.reduce((s, d) => s + toNum(d?.qty), 0);
-        const totalPreviewQty = toNum(res.actualQty) + discTotal;
-        const planQty = toNum(item.planQty);
-        const hasDiff = discList.length > 0 || totalPreviewQty !== planQty;
+
+        const {
+          planQty,
+          discList,
+          discTotalQty,
+          totalPreviewQty,
+          hasDiff
+        } = calcItemDiffSummary(item, res);
+
+        const displayCode = getDisplayItemCode(item);
+        const codeBadgeClass = String(item?.itemCode ?? '').trim()
+          ? 'bg-slate-100 text-slate-700'
+          : 'bg-amber-100 text-amber-800 border border-amber-200';
 
         const productName = item.jpDesign || item.mexDesign || '-';
         const colorText = item.jpColor || item.mexColor || '-';
@@ -1209,7 +1257,7 @@
           <div id="inspection-card-${idx}" class="bg-white rounded-2xl border ${isConfirmed ? (hasDiff ? 'border-rose-300 bg-rose-50/10' : 'border-emerald-300 bg-emerald-50/10') : (isUnlocked ? 'border-emerald-300' : 'border-slate-200')} p-4 space-y-3 shadow-2xs">
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2 flex-wrap">
-                <span class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 font-mono text-xs font-bold">${escapeHtml(item.itemCode || '-')}</span>
+                <span class="px-2 py-0.5 rounded-md ${codeBadgeClass} font-mono text-xs font-bold">${escapeHtml(displayCode)}</span>
                 <span class="text-xs font-bold text-slate-400 tabular-nums">#${lineIdx + 1}</span>
                 ${statusBadge}
               </div>
@@ -1255,7 +1303,7 @@
                 <button type="button" ${disabledAttr} onclick="adjustActualQty(${idx}, -1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base ${disabledClass}">-1</button>
                 <div class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-center min-w-[92px]">
                   <div class="text-[10px] font-bold text-slate-400">実績（合計）</div>
-                  <div class="text-base font-black tabular-nums ${totalPreviewQty !== planQty ? 'text-rose-600' : 'text-slate-900'}">${totalPreviewQty}</div>
+                  <div class="text-base font-black tabular-nums ${totalPreviewQty !== planQty || discTotalQty > 0 ? 'text-rose-600' : 'text-slate-900'}">${totalPreviewQty}</div>
                 </div>
                 <button type="button" ${disabledAttr} onclick="adjustActualQty(${idx}, 1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base ${disabledClass}">+1</button>
               </div>
@@ -1328,7 +1376,7 @@
       const item = state.currentPlItems[idx] || {};
       const label = document.getElementById('disc-target-item-label');
       if (label) {
-        label.textContent = `${item.itemCode || ''} / ${item.jpDesign || item.mexDesign || ''}（予定 ${toNum(item.planQty)}個）`;
+        label.textContent = `${getDisplayItemCode(item)} / ${item.jpDesign || item.mexDesign || ''}（予定 ${toNum(item.planQty)}個）`;
       }
       const reasonSel = document.getElementById('disc-reason-select');
       if (reasonSel) reasonSel.value = '商品違い';
@@ -1555,10 +1603,15 @@
         const rowsHtml = confirmedIndices.map(idx => {
           const item = state.currentPlItems[idx] || {};
           const res = state.inspectionResults[idx] || {};
-          const planQty = toNum(item.planQty);
-          const actualQty = toNum(res.actualQty);
-          const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
-          const name = item.jpDesign || item.mexDesign || item.itemCode || '-';
+          const {
+            planQty,
+            actualQty,
+            discList,
+            hasDiff
+          } = calcItemDiffSummary(item, res);
+
+          const displayCode = getDisplayItemCode(item);
+          const name = item.jpDesign || item.mexDesign || displayCode;
           const spec = `${item.jpColor || item.mexColor || '-'} / ${item.jpSize || item.mexSize || '-'}`;
 
           const discText = discList.map(d => {
@@ -1571,8 +1624,8 @@
           return `
             <div class="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-mono text-[11px] font-bold text-slate-500">#${toNum(item.plLineIndex ?? idx) + 1} ${escapeHtml(item.itemCode || '-')}</span>
-                <span class="font-black tabular-nums ${actualQty !== planQty || discList.length > 0 ? 'text-rose-600' : 'text-emerald-700'}">
+                <span class="font-mono text-[11px] font-bold text-slate-500">#${toNum(item.plLineIndex ?? idx) + 1} ${escapeHtml(displayCode)}</span>
+                <span class="font-black tabular-nums ${hasDiff ? 'text-rose-600' : 'text-emerald-700'}">
                   予定 ${planQty} → 実績 ${actualQty}
                 </span>
               </div>
@@ -1639,26 +1692,36 @@
         items: confirmedIndices.map(idx => {
           const item = state.currentPlItems[idx] || {};
           const res = state.inspectionResults[idx] || {};
-          const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
+          const {
+            planQty,
+            actualQty,
+            discList,
+            discTotalQty,
+            qtyDiff,
+            hasDiff
+          } = calcItemDiffSummary(item, res);
+
           const hasItemMismatch = discList.some(d => d && d.reason === '商品違い');
           const hasUnregisteredItem = discList.some(d => d && d.reason === '登録なし商品');
-          const discrepancyTotalQty = discList.reduce((sum, d) => sum + toNum(d && d.qty), 0);
 
           return {
             plLineIndex: toNum(item.plLineIndex ?? idx),
-            itemCode: item.itemCode || '',
+            effectiveKey: getEffectiveItemKey(item, idx),
+            itemCode: String(item.itemCode ?? '').trim(),
             mexDesign: item.mexDesign || '',
             mexColor: item.mexColor || '',
             mexSize: item.mexSize || '',
             jpDesign: item.jpDesign || '',
             jpColor: item.jpColor || '',
             jpSize: item.jpSize || '',
-            planQty: toNum(item.planQty),
-            actualQty: toNum(res.actualQty),
-            hasException: Boolean(res.hasException || discList.length > 0),
+            planQty: planQty,
+            actualQty: actualQty,
+            qtyDiff: qtyDiff,
+            hasDiff: hasDiff,
+            hasException: hasDiff,
             hasItemMismatch: hasItemMismatch,
             hasUnregisteredItem: hasUnregisteredItem,
-            discrepancyTotalQty: discrepancyTotalQty,
+            discrepancyTotalQty: discTotalQty,
             discrepancies: discList
           };
         })
