@@ -142,7 +142,13 @@
           <h2 class="text-base font-black text-slate-900">PL一覧</h2>
           <p id="pl-list-summary-text" class="text-xs text-slate-500 font-bold mt-0.5">読み込み中...</p>
         </div>
-        <div class="flex items-center gap-2">
+        <div class="flex items-center gap-2 flex-wrap">
+          <select id="pl-list-sort-select" onchange="changePlSortMode(this.value)" class="px-3 py-2 rounded-xl border border-slate-300 bg-white text-xs font-black text-slate-800 focus:outline-none focus:border-sky-500">
+            <option value="pending_first">並び順: 未検品・一部未検品 優先</option>
+            <option value="partial_first">並び順: 一部未検品 優先</option>
+            <option value="uninspected_first">並び順: 未検品 優先</option>
+            <option value="pl_asc">並び順: PL番号順</option>
+          </select>
           <button type="button" onclick="refreshPLDataFromGas(true)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-xs font-bold text-slate-700 flex items-center gap-1 transition">
             <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
             <span>最新化</span>
@@ -368,7 +374,7 @@
   </div>
 
   <!-- 送信中オーバーレイ -->
-  <div id="submit-loading-overlay" class="hidden fixed inset-0 z-60 bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+  <div id="submit-loading-overlay" class="hidden fixed inset-0 z-[60] bg-slate-950/40 backdrop-blur-[1px] flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl px-6 py-4 shadow-lg flex items-center gap-3 text-sm font-black text-slate-800">
       <i data-lucide="loader-2" class="w-5 h-5 text-emerald-600 animate-spin"></i>
       <span>スプレッドシートへ送信中...</span>
@@ -391,6 +397,7 @@
       gasUrl: safeGetStorage(STORAGE_KEYS.GAS_URL) || '',
       masterList: [],
       plList: [],
+      plSortMode: 'pending_first',
       keypadValue: '',
       activePlNo: '',
       currentPlItems: [],
@@ -742,6 +749,33 @@
       };
     }
 
+    function changePlSortMode(mode) {
+      state.plSortMode = mode || 'pending_first';
+      renderPLListView();
+    }
+
+    function getSortedPlList(rawList) {
+      const arr = Array.isArray(rawList) ? [...rawList] : [];
+      const mode = state.plSortMode || 'pending_first';
+
+      const rankMapByMode = {
+        pending_first: { partial: 0, uninspected: 1, completed: 2 },
+        partial_first: { partial: 0, uninspected: 1, completed: 2 },
+        uninspected_first: { uninspected: 0, partial: 1, completed: 2 }
+      };
+
+      return arr.sort((a, b) => {
+        const stA = getPlStatusInfo(a).code;
+        const stB = getPlStatusInfo(b).code;
+        if (mode !== 'pl_asc') {
+          const weights = rankMapByMode[mode] || rankMapByMode.pending_first;
+          const diff = (weights[stA] ?? 9) - (weights[stB] ?? 9);
+          if (diff !== 0) return diff;
+        }
+        return String(a?.plNo || '').localeCompare(String(b?.plNo || ''), 'ja', { numeric: true });
+      });
+    }
+
     function getDraftStorageKey(plNo) {
       return `${STORAGE_KEYS.DRAFT_PREFIX}${getTodayKey()}_${String(plNo)}`;
     }
@@ -867,21 +901,28 @@
     function renderPLListView() {
       const container = document.getElementById('pl-list-container');
       const summaryText = document.getElementById('pl-list-summary-text');
+      const sortSelect = document.getElementById('pl-list-sort-select');
       if (!container) return;
 
-      const list = Array.isArray(state.plList) ? state.plList : [];
+      if (sortSelect) {
+        sortSelect.value = state.plSortMode || 'pending_first';
+      }
+
+      const rawList = Array.isArray(state.plList) ? state.plList : [];
       let doneCount = 0;
       let partialCount = 0;
-      list.forEach(p => {
+      rawList.forEach(p => {
         const st = getPlStatusInfo(p);
         if (st.code === 'completed') doneCount++;
         else if (st.code === 'partial') partialCount++;
       });
-      const uninspectedCount = Math.max(0, list.length - doneCount - partialCount);
+      const uninspectedCount = Math.max(0, rawList.length - doneCount - partialCount);
 
       if (summaryText) {
-        summaryText.textContent = `全 ${list.length} PL（検品済 ${doneCount} / 一部未検品 ${partialCount} / 未検品 ${uninspectedCount}）`;
+        summaryText.textContent = `全 ${rawList.length} PL（検品済 ${doneCount} / 一部未検品 ${partialCount} / 未検品 ${uninspectedCount}）`;
       }
+
+      const list = getSortedPlList(rawList);
 
       if (list.length === 0) {
         container.innerHTML = '<div class="col-span-full bg-white p-6 rounded-2xl border border-slate-200 text-center text-xs font-bold text-slate-500">PLデータがありません</div>';
@@ -1209,7 +1250,8 @@
             </div>
 
             <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
-              <div class="flex items-center gap-2">
+              <div class="flex items-center gap-1.5 sm:gap-2">
+                <button type="button" ${disabledAttr} onclick="setActualQtyZero(${idx})" class="px-2.5 h-10 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 font-black text-rose-700 text-xs ${disabledClass}">0</button>
                 <button type="button" ${disabledAttr} onclick="adjustActualQty(${idx}, -1)" class="w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 font-black text-slate-800 text-base ${disabledClass}">-1</button>
                 <div class="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-center min-w-[92px]">
                   <div class="text-[10px] font-bold text-slate-400">実績（合計）</div>
@@ -1232,6 +1274,22 @@
           </div>
         `;
       }).join('');
+    }
+
+    function setActualQtyZero(idx) {
+      if (!isAllThreeTapped(idx)) return;
+      const item = state.currentPlItems[idx];
+      if (!item) return;
+      const cur = state.inspectionResults[idx] || {
+        actualQty: toNum(item.planQty),
+        hasException: false,
+        discrepancies: []
+      };
+      cur.actualQty = 0;
+      state.inspectionResults[idx] = cur;
+      state.confirmedMap[idx] = true;
+      saveDraftForPl(state.activePlNo);
+      renderInspectionItems();
     }
 
     function adjustActualQty(idx, delta) {
@@ -1494,11 +1552,46 @@
       const inspectorName = (document.getElementById('inspector-name-input')?.value || '').trim() || '未記入';
       const summaryEl = document.getElementById('submit-confirm-summary');
       if (summaryEl) {
+        const rowsHtml = confirmedIndices.map(idx => {
+          const item = state.currentPlItems[idx] || {};
+          const res = state.inspectionResults[idx] || {};
+          const planQty = toNum(item.planQty);
+          const actualQty = toNum(res.actualQty);
+          const discList = Array.isArray(res.discrepancies) ? res.discrepancies : [];
+          const name = item.jpDesign || item.mexDesign || item.itemCode || '-';
+          const spec = `${item.jpColor || item.mexColor || '-'} / ${item.jpSize || item.mexSize || '-'}`;
+
+          const discText = discList.map(d => {
+            const target = d.targetItemCode
+              ? `→ ${d.targetItemCode} ${d.targetItemName || ''} (${d.targetColor || ''}/${d.targetSize || ''})`
+              : (d.unregName ? `→ 未登録: ${d.unregName}` : '');
+            return `${d.reason || '差異'} ${toNum(d.qty)}点${target}${d.note ? ` [${d.note}]` : ''}`;
+          }).join(' / ');
+
+          return `
+            <div class="p-2.5 rounded-xl bg-white border border-slate-200 space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-mono text-[11px] font-bold text-slate-500">#${toNum(item.plLineIndex ?? idx) + 1} ${escapeHtml(item.itemCode || '-')}</span>
+                <span class="font-black tabular-nums ${actualQty !== planQty || discList.length > 0 ? 'text-rose-600' : 'text-emerald-700'}">
+                  予定 ${planQty} → 実績 ${actualQty}
+                </span>
+              </div>
+              <div class="font-black text-slate-900 text-xs break-words">${escapeHtml(name)} <span class="text-slate-500 font-bold">(${escapeHtml(spec)})</span></div>
+              ${discText ? `<div class="text-[11px] font-bold text-rose-700 bg-rose-50 px-2 py-1 rounded-lg">${escapeHtml(discText)}</div>` : ''}
+            </div>
+          `;
+        }).join('');
+
         summaryEl.innerHTML = `
-          <div>PL番号: <span class="font-black text-slate-900">PL:${escapeHtml(state.activePlNo)}</span></div>
-          <div>作業者: <span class="font-black text-slate-900">${escapeHtml(inspectorName)}</span></div>
-          <div>送信対象品目: <span class="font-black text-emerald-700 tabular-nums">${confirmedIndices.length} 品目</span></div>
-          <div>未確認残品目: <span class="font-black text-amber-700 tabular-nums">${unconfirmedIndices.length} 品目</span></div>
+          <div class="grid grid-cols-2 gap-1.5 pb-2 border-b border-slate-200">
+            <div>PL番号: <span class="font-black text-slate-900">PL:${escapeHtml(state.activePlNo)}</span></div>
+            <div>作業者: <span class="font-black text-slate-900">${escapeHtml(inspectorName)}</span></div>
+            <div>送信対象: <span class="font-black text-emerald-700 tabular-nums">${confirmedIndices.length} 品目</span></div>
+            <div>未確認残: <span class="font-black text-amber-700 tabular-nums">${unconfirmedIndices.length} 品目</span></div>
+          </div>
+          <div class="max-h-60 overflow-y-auto space-y-2 pt-1 pr-0.5">
+            ${rowsHtml}
+          </div>
         `;
       }
 
